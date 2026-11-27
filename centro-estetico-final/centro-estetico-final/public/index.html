@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Laura Nuñez - Centro Estético</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <!-- Pantalla de Login -->
+  <div id="login-screen">
+    <div class="login-box">
+      <h1>Laura Nuñez</h1>
+      <p>Centro Estético</p>
+      <input type="password" id="login-password" placeholder="Contraseña" />
+      <button onclick="doLogin()">Entrar</button>
+      <p id="login-error" class="error"></p>
+    </div>
+  </div>
+
+  <!-- App principal -->
+  <div id="app" class="hidden">
+    <header>
+      <div class="header-content">
+        <h1>Laura Nuñez</h1>
+        <p>Centro Estético — Historias Clínicas</p>
+      </div>
+      <div class="search-box">
+        <input type="text" id="search" placeholder="Buscar por nombre, apellido, cédula o teléfono..." />
+      </div>
+      <button class="secondary small" onclick="doLogout()">Salir</button>
+    </header>
+
+    <main>
+      <section id="list-section">
+        <div class="toolbar">
+          <h2>Pacientes</h2>
+          <div>
+            <button class="secondary" onclick="showTreatments()">Tratamientos</button>
+            <button onclick="showNewForm()">+ Nueva paciente</button>
+          </div>
+        </div>
+        <div id="patients-list"></div>
+      </section>
+
+      <section id="detail-section" class="hidden"></section>
+      <section id="form-section" class="hidden"></section>
+    </main>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>

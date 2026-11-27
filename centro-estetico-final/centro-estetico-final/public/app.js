@@ -1,0 +1,650 @@
+const loginScreen = document.getElementById('login-screen');
+const appDiv = document.getElementById('app');
+const searchInput = document.getElementById('search');
+const listSection = document.getElementById('list-section');
+const detailSection = document.getElementById('detail-section');
+const formSection = document.getElementById('form-section');
+const patientsList = document.getElementById('patients-list');
+
+let currentPatientId = null;
+let currentPhotoBase64 = null;
+let treatments = [];
+let products = [];
+
+async function checkAuth() {
+  try {
+    const res = await fetch('/api/me');
+    if ((await res.json()).loggedIn) showApp();
+  } catch (e) {}
+}
+
+async function doLogin() {
+  const password = document.getElementById('login-password').value;
+  const res = await fetch('/api/login', {
+    method: 'POST', headers: {'Content-Type':'application/json'},
+    body: JSON.stringify({ password })
+  });
+  if (res.ok) showApp();
+  else document.getElementById('login-error').textContent = 'Contraseña incorrecta';
+}
+
+function showApp() {
+  loginScreen.classList.add('hidden');
+  appDiv.classList.remove('hidden');
+  loadTreatments();
+  loadProducts();
+  loadPatients();
+}
+
+async function doLogout() { await fetch('/api/logout', {method:'POST'}); location.reload(); }
+
+document.getElementById('login-password')?.addEventListener('keypress', e => { if (e.key==='Enter') doLogin(); });
+searchInput?.addEventListener('input', () => loadPatients(searchInput.value));
+
+async function loadTreatments() { treatments = await (await fetch('/api/treatments')).json(); }
+async function loadProducts() { products = await (await fetch('/api/products')).json(); }
+
+async function loadPatients(q = '') {
+  const res = await fetch(`/api/patients?q=${encodeURIComponent(q)}`);
+  if (res.status === 401) return location.reload();
+  const data = await res.json();
+  patientsList.innerHTML = data.length === 0
+    ? '<p style="color:#666;padding:1rem;">No se encontraron pacientes.</p>'
+    : data.map(p => `
+      <div class="card" onclick="showDetail(${p.id})">
+        <div style="display:flex;align-items:center;gap:1rem;">
+          ${p.foto ? `<img src="${p.foto}" class="patient-photo">` : '<div class="patient-photo" style="background:#eee;"></div>'}
+          <div class="info">
+            <strong>${p.nombre} ${p.apellido||''}</strong>
+            <div class="meta">
+              Cuenta: $${(p.total_cuenta||0).toFixed(0)} · Pagado: $${(p.pagado||0).toFixed(0)} · Falta: $${(p.falta_pagar||0).toFixed(0)}
+              ${p.proxima_cita ? '<br>Cita: '+p.proxima_cita : ''}
+            </div>
+          </div>
+        </div>
+        <div class="badge">${p.sesiones_realizadas||0} ses.</div>
+      </div>
+    `).join('');
+}
+
+async function showDetail(id) {
+  currentPatientId = id;
+  const p = await (await fetch(`/api/patients/${id}`)).json();
+
+  const zonas = ['Busto','Cadera','Cintura','Brazo D','Brazo I','Abdomen','Muslo De','Muslo Iz','Pantorrilla De','Pantorrilla Iz'];
+  const medidasHtml = zonas.map(z => {
+    const key = z.toLowerCase().replace(/ /g,'_');
+    const m = p.medidas[key] || {};
+    const perdida = (parseFloat(m.inicio)||0) - (parseFloat(m.final)||0);
+    return `<tr><td>${z}</td><td>${m.inicio||'-'}</td><td>${m.final||'-'}</td><td style="font-weight:bold;color:#2e7d32;">${perdida>0?perdida.toFixed(1):'-'}</td></tr>`;
+  }).join('');
+
+  detailSection.innerHTML = `
+    <div class="detail-header">
+      <div style="display:flex;gap:1rem;align-items:flex-start;">
+        ${p.foto ? `<img src="${p.foto}" class="detail-photo">` : ''}
+        <div>
+          <button class="secondary" onclick="hideDetail()">← Volver</button>
+          <h2 style="margin:0.5rem 0;">${p.nombre} ${p.apellido||''}</h2>
+          <div style="font-size:1.3rem;">
+            Total: <strong>$${(p.total_cuenta||0).toFixed(0)}</strong> · 
+            Pagado: <strong style="color:#2e7d32">$${(p.pagado||0).toFixed(0)}</strong> · 
+            Falta: <strong style="color:#c0392b">$${(p.falta_pagar||0).toFixed(0)}</strong>
+          </div>
+          ${p.proxima_cita ? `<p>Próxima cita: <strong>${p.proxima_cita}</strong></p>` : ''}
+        </div>
+      </div>
+      <div>
+        <button onclick="downloadPDF(${p.id})">PDF</button>
+        <button onclick="editPatient(${p.id})">Editar</button>
+        <button class="danger" onclick="deletePatient(${p.id})">Eliminar</button>
+      </div>
+    </div>
+
+    <div class="form-section">
+      <h3>Tratamientos</h3>
+      ${p.treatments.length===0?'<p>Sin tratamientos.</p>':p.treatments.map(t=>`
+        <div class="session-row">
+          <span><strong>${t.nombre}</strong> — $${t.precio} (${t.sesiones} ses. · ganancia $${t.ganancia_por_sesion||0}/ses)</span>
+          <button class="small danger" onclick="deletePatientTreatment(${t.id})">Quitar</button>
+        </div>
+      `).join('')}
+      <button style="margin-top:0.8rem;" onclick="addTreatmentToPatient(event, ${p.id})">+ Agregar tratamiento</button>
+    </div>
+
+    <div class="form-section">
+      <h3>Sesiones y Extras</h3>
+      ${p.sessions.length===0?'<p>Sin sesiones.</p>':p.sessions.map(s=>`
+        <div class="session-row">
+          <span>${s.es_extra?'<strong>EXTRA</strong> ':''}Sesión ${s.numero||''} — ${s.fecha} ${s.monto_extra?`($${s.monto_extra})`:''} ${s.notas?'('+s.notas+')':''}</span>
+          <button class="small danger" onclick="deleteSession(${s.id})">Quitar</button>
+        </div>
+      `).join('')}
+      <button style="margin-top:0.8rem;" onclick="addSession(event, ${p.id}, false)">+ Marcar sesión</button>
+      <button style="margin-top:0.5rem;" onclick="addSession(event, ${p.id}, true)">+ Agregar extra (sesión + monto)</button>
+    </div>
+
+    <div class="form-section">
+      <h3>Productos</h3>
+      ${p.products.length===0?'<p>Sin productos.</p>':p.products.map(pr=>`
+        <div class="session-row">
+          <span>${pr.nombre} x${pr.cantidad} — $${(pr.cantidad*pr.precio_unitario).toFixed(0)} (${pr.fecha})</span>
+          <button class="small danger" onclick="deletePatientProduct(${pr.id})">Quitar</button>
+        </div>
+      `).join('')}
+      <button style="margin-top:0.8rem;" onclick="addProductToPatient(${p.id})">+ Agregar producto</button>
+    </div>
+
+    <div class="form-section">
+      <h3>Pagos / Abonos</h3>
+      ${p.payments.length===0?'<p>Sin pagos.</p>':p.payments.map(pay=>`
+        <div class="session-row">
+          <span>${pay.fecha} — $${pay.monto} ${pay.notas?'('+pay.notas+')':''}</span>
+          <button class="small danger" onclick="deletePayment(${pay.id})">Quitar</button>
+        </div>
+      `).join('')}
+      <button style="margin-top:0.8rem;" onclick="addPayment(event, ${p.id})">+ Registrar abono</button>
+    </div>
+
+    <div class="form-section">
+      <h3>Medidas (Inicio / Final / Perdió)</h3>
+      <table class="medidas-table">
+        <thead><tr><th>Zona</th><th>Inicio</th><th>Final</th><th>Perdió</th></tr></thead>
+        <tbody>${medidasHtml}</tbody>
+      </table>
+    </div>
+  `;
+
+  listSection.classList.add('hidden');
+  formSection.classList.add('hidden');
+  detailSection.classList.remove('hidden');
+}
+
+function hideDetail() {
+  detailSection.classList.add('hidden');
+  listSection.classList.remove('hidden');
+  loadPatients(searchInput.value);
+}
+
+async function addTreatmentToPatient(event, patientId) {
+  if (treatments.length === 0) return alert('Primero crea tratamientos en el módulo Tratamientos');
+  
+  const options = treatments.map(t => 
+    `<option value="${t.id}" data-nombre="${t.nombre}" data-precio="${t.precio}" data-sesiones="${t.sesiones}" data-ganancia="${t.ganancia_por_sesion||0}">
+      ${t.nombre} — $${t.precio} (${t.sesiones} sesiones)
+    </option>`
+  ).join('');
+
+  const formHtml = `
+    <div class="form-section" id="add-treatment-form" style="margin-top:1rem;">
+      <h3>Agregar tratamiento</h3>
+      <form onsubmit="savePatientTreatment(event, ${patientId})">
+        <label>Selecciona el tratamiento</label>
+        <select name="treatment_select" required>
+          <option value="">-- Elige --</option>
+          ${options}
+        </select>
+        <div style="margin-top:1rem;">
+          <button type="submit">Agregar</button>
+          <button type="button" class="secondary" onclick="document.getElementById('add-treatment-form').remove()">Cancelar</button>
+        </div>
+      </form>
+    </div>
+  `;
+
+  // Insertar el formulario después del botón
+  const btn = event?.target || document.querySelector('button[onclick*="addTreatmentToPatient"]');
+  if (btn) {
+    btn.insertAdjacentHTML('afterend', formHtml);
+  } else {
+    detailSection.insertAdjacentHTML('beforeend', formHtml);
+  }
+}
+
+async function savePatientTreatment(e, patientId) {
+  e.preventDefault();
+  const select = e.target.querySelector('select');
+  const opt = select.selectedOptions[0];
+  if (!opt.value) return;
+
+  await fetch(`/api/patients/${patientId}/treatments`, {
+    method: 'POST',
+    headers: {'Content-Type':'application/json'},
+    body: JSON.stringify({
+      treatment_id: opt.value,
+      nombre: opt.dataset.nombre,
+      precio: parseFloat(opt.dataset.precio),
+      sesiones: parseInt(opt.dataset.sesiones),
+      ganancia_por_sesion: parseFloat(opt.dataset.ganancia)
+    })
+  });
+
+  showDetail(patientId);
+}
+
+async function deletePatientTreatment(id) {
+  if (!confirm('¿Quitar tratamiento?')) return;
+  await fetch(`/api/patient-treatments/${id}`, {method:'DELETE'});
+  if (currentPatientId) showDetail(currentPatientId);
+}
+
+function addSession(event, patientId, isExtra) {
+  const formHtml = `
+    <div class="form-section" id="add-session-form" style="margin-top:1rem;">
+      <h3>${isExtra ? 'Agregar extra' : 'Marcar sesión'}</h3>
+      <form onsubmit="saveSession(event, ${patientId}, ${isExtra})">
+        <div class="form-grid">
+          <div><label>Fecha</label><input name="fecha" type="date" value="${new Date().toISOString().slice(0,10)}" required></div>
+          ${isExtra 
+            ? '<div><label>Monto extra</label><input name="monto_extra" type="number" step="0.01" required></div>'
+            : '<div><label>Número de sesión</label><input name="numero" type="number" required></div>'
+          }
+          <div style="grid-column:1/-1"><label>Notas</label><input name="notas"></div>
+        </div>
+        <div style="margin-top:1rem;">
+          <button type="submit">Guardar</button>
+          <button type="button" class="secondary" onclick="document.getElementById('add-session-form').remove()">Cancelar</button>
+        </div>
+      </form>
+    </div>
+  `;
+  event.target.insertAdjacentHTML('afterend', formHtml);
+}
+
+async function saveSession(e, patientId, isExtra) {
+  e.preventDefault();
+  const data = Object.fromEntries(new FormData(e.target));
+  data.es_extra = isExtra;
+  data.monto_extra = parseFloat(data.monto_extra) || 0;
+  data.numero = parseInt(data.numero) || 0;
+
+  await fetch(`/api/patients/${patientId}/sessions`, {
+    method: 'POST',
+    headers: {'Content-Type':'application/json'},
+    body: JSON.stringify(data)
+  });
+  showDetail(patientId);
+}
+
+async function deleteSession(id) {
+  if (!confirm('¿Quitar?')) return;
+  await fetch(`/api/sessions/${id}`, {method:'DELETE'});
+  if (currentPatientId) showDetail(currentPatientId);
+}
+
+async function addProductToPatient(event, patientId) {
+  if (products.length === 0) return alert('No hay productos en inventario');
+
+  const options = products.map(p => 
+    `<option value="${p.id}" data-nombre="${p.nombre}" data-precio="${p.precio_venta}" data-stock="${p.cantidad}">
+      ${p.nombre} (Stock: ${p.cantidad} · $${p.precio_venta})
+    </option>`
+  ).join('');
+
+  const formHtml = `
+    <div class="form-section" id="add-product-form" style="margin-top:1rem;">
+      <h3>Agregar producto</h3>
+      <form onsubmit="savePatientProduct(event, ${patientId})">
+        <label>Producto</label>
+        <select name="product_select" required>
+          <option value="">-- Elige --</option>
+          ${options}
+        </select>
+        <label style="margin-top:0.8rem;">Cantidad</label>
+        <input type="number" name="cantidad" value="1" min="1" required>
+        <div style="margin-top:1rem;">
+          <button type="submit">Agregar</button>
+          <button type="button" class="secondary" onclick="document.getElementById('add-product-form').remove()">Cancelar</button>
+        </div>
+      </form>
+    </div>
+  `;
+
+  event.target.insertAdjacentHTML('afterend', formHtml);
+}
+
+async function savePatientProduct(e, patientId) {
+  e.preventDefault();
+  const form = e.target;
+  const select = form.querySelector('select');
+  const opt = select.selectedOptions[0];
+  const cantidad = parseInt(form.cantidad.value);
+
+  if (cantidad > parseInt(opt.dataset.stock)) {
+    return alert('No hay suficiente stock');
+  }
+
+  await fetch(`/api/patients/${patientId}/products`, {
+    method: 'POST',
+    headers: {'Content-Type':'application/json'},
+    body: JSON.stringify({
+      product_id: opt.value,
+      cantidad,
+      precio_unitario: parseFloat(opt.dataset.precio)
+    })
+  });
+
+  await loadProducts();
+  showDetail(patientId);
+}
+
+async function deletePatientProduct(id) {
+  if (!confirm('¿Quitar producto? (se devolverá al inventario)')) return;
+  await fetch(`/api/patient-products/${id}`, {method:'DELETE'});
+  await loadProducts();
+  if (currentPatientId) showDetail(currentPatientId);
+}
+
+function addPayment(event, patientId) {
+  const formHtml = `
+    <div class="form-section" id="add-payment-form" style="margin-top:1rem;">
+      <h3>Registrar abono</h3>
+      <form onsubmit="savePayment(event, ${patientId})">
+        <div class="form-grid">
+          <div><label>Monto *</label><input name="monto" type="number" step="0.01" required></div>
+          <div><label>Fecha</label><input name="fecha" type="date" value="${new Date().toISOString().slice(0,10)}" required></div>
+          <div style="grid-column:1/-1"><label>Notas</label><input name="notas"></div>
+        </div>
+        <div style="margin-top:1rem;">
+          <button type="submit">Guardar</button>
+          <button type="button" class="secondary" onclick="document.getElementById('add-payment-form').remove()">Cancelar</button>
+        </div>
+      </form>
+    </div>
+  `;
+  event.target.insertAdjacentHTML('afterend', formHtml);
+}
+
+async function savePayment(e, patientId) {
+  e.preventDefault();
+  const data = Object.fromEntries(new FormData(e.target));
+  await fetch(`/api/patients/${patientId}/payments`, {
+    method: 'POST',
+    headers: {'Content-Type':'application/json'},
+    body: JSON.stringify(data)
+  });
+  showDetail(patientId);
+}
+
+async function deletePayment(id) {
+  if (!confirm('¿Eliminar pago?')) return;
+  await fetch(`/api/payments/${id}`, {method:'DELETE'});
+  if (currentPatientId) showDetail(currentPatientId);
+}
+
+async function deletePatient(id) {
+  if (!confirm('¿Eliminar paciente?')) return;
+  await fetch(`/api/patients/${id}`, {method:'DELETE'});
+  hideDetail();
+}
+
+function downloadPDF(id) { window.open(`/api/patients/${id}/pdf`); }
+
+// ========== MÓDULOS ==========
+function showTreatments() {
+  formSection.innerHTML = `
+    <div class="toolbar"><h2>Tratamientos</h2><button onclick="hideModule()">← Volver</button></div>
+    <div id="treatment-form-container"></div>
+    <button onclick="showTreatmentForm()">+ Nuevo tratamiento</button>
+    <div id="treatments-list" style="margin-top:1rem;"></div>
+  `;
+  listSection.classList.add('hidden');
+  detailSection.classList.add('hidden');
+  formSection.classList.remove('hidden');
+  renderTreatments();
+}
+
+function showTreatmentForm() {
+  document.getElementById('treatment-form-container').innerHTML = `
+    <div class="form-section">
+      <h3>Nuevo tratamiento</h3>
+      <form onsubmit="saveTreatment(event)">
+        <div class="form-grid">
+          <div><label>Nombre *</label><input name="nombre" required></div>
+          <div><label>Precio total</label><input name="precio" type="number" step="0.01" value="0"></div>
+          <div><label>Sesiones</label><input name="sesiones" type="number" value="10"></div>
+          <div><label>Ganancia por sesión</label><input name="ganancia_por_sesion" type="number" step="0.01" value="0"></div>
+        </div>
+        <button type="submit">Guardar</button>
+        <button type="button" class="secondary" onclick="document.getElementById('treatment-form-container').innerHTML=''">Cancelar</button>
+      </form>
+    </div>
+  `;
+}
+
+async function saveTreatment(e) {
+  e.preventDefault();
+  const data = Object.fromEntries(new FormData(e.target));
+  await fetch('/api/treatments', {
+    method: 'POST',
+    headers: {'Content-Type':'application/json'},
+    body: JSON.stringify(data)
+  });
+  await loadTreatments();
+  document.getElementById('treatment-form-container').innerHTML = '';
+  renderTreatments();
+}
+
+async function deleteTreatment(id) {
+  if (!confirm('¿Eliminar?')) return;
+  await fetch(`/api/treatments/${id}`, {method:'DELETE'});
+  await loadTreatments();
+  renderTreatments();
+}
+
+function showProducts() {
+  formSection.innerHTML = `
+    <div class="toolbar"><h2>Inventario de Productos</h2><button onclick="hideModule()">← Volver</button></div>
+    <div id="product-form-container"></div>
+    <button onclick="showProductForm()">+ Nuevo producto</button>
+    <div id="products-list" style="margin-top:1rem;"></div>
+  `;
+  listSection.classList.add('hidden');
+  detailSection.classList.add('hidden');
+  formSection.classList.remove('hidden');
+  renderProducts();
+}
+
+function showProductForm() {
+  document.getElementById('product-form-container').innerHTML = `
+    <div class="form-section">
+      <h3>Nuevo producto</h3>
+      <form onsubmit="saveProduct(event)">
+        <div class="form-grid">
+          <div><label>Nombre *</label><input name="nombre" required></div>
+          <div><label>Precio de venta</label><input name="precio_venta" type="number" step="0.01" value="0"></div>
+          <div><label>Cantidad inicial</label><input name="cantidad" type="number" value="0"></div>
+        </div>
+        <button type="submit">Guardar producto</button>
+        <button type="button" class="secondary" onclick="document.getElementById('product-form-container').innerHTML=''">Cancelar</button>
+      </form>
+    </div>
+  `;
+}
+
+async function saveProduct(e) {
+  e.preventDefault();
+  const data = Object.fromEntries(new FormData(e.target));
+  await fetch('/api/products', {
+    method: 'POST',
+    headers: {'Content-Type':'application/json'},
+    body: JSON.stringify(data)
+  });
+  await loadProducts();
+  document.getElementById('product-form-container').innerHTML = '';
+  renderProducts();
+}
+
+function renderProducts() {
+  document.getElementById('products-list').innerHTML = products.map(p => `
+    <div class="card" style="cursor:default;">
+      <div><strong>${p.nombre}</strong><br><small>Stock: ${p.cantidad} · Precio venta: $${p.precio_venta}</small></div>
+      <div>
+        <button class="small" onclick="showIncomeForm(${p.id})">+ Ingreso</button>
+        <button class="small danger" onclick="deleteProduct(${p.id})">Eliminar</button>
+      </div>
+    </div>
+  `).join('') || '<p>Sin productos</p>';
+}
+
+function showIncomeForm(id) {
+  const prod = products.find(p => p.id === id);
+  document.getElementById('product-form-container').innerHTML = `
+    <div class="form-section">
+      <h3>Ingreso de ${prod?.nombre || 'producto'}</h3>
+      <form onsubmit="saveIncome(event, ${id})">
+        <div class="form-grid">
+          <div><label>Cantidad *</label><input name="cantidad" type="number" required min="1"></div>
+          <div><label>Fecha</label><input name="fecha" type="date" value="${new Date().toISOString().slice(0,10)}"></div>
+          <div style="grid-column:1/-1"><label>Notas</label><input name="notas"></div>
+        </div>
+        <button type="submit">Registrar ingreso</button>
+        <button type="button" class="secondary" onclick="document.getElementById('product-form-container').innerHTML=''">Cancelar</button>
+      </form>
+    </div>
+  `;
+}
+
+async function saveIncome(e, id) {
+  e.preventDefault();
+  const data = Object.fromEntries(new FormData(e.target));
+  await fetch(`/api/products/${id}/income`, {
+    method: 'POST',
+    headers: {'Content-Type':'application/json'},
+    body: JSON.stringify(data)
+  });
+  await loadProducts();
+  document.getElementById('product-form-container').innerHTML = '';
+  renderProducts();
+}
+
+async function deleteProduct(id) {
+  if (!confirm('¿Eliminar producto?')) return;
+  await fetch(`/api/products/${id}`, {method:'DELETE'});
+  await loadProducts();
+  renderProducts();
+}
+
+function showWeeklyReport() {
+  const start = prompt('Fecha inicio (AAAA-MM-DD):', new Date(Date.now()-7*86400000).toISOString().slice(0,10));
+  const end = prompt('Fecha fin (AAAA-MM-DD):', new Date().toISOString().slice(0,10));
+  if (!start || !end) return;
+  fetch(`/api/reports/weekly?start=${start}&end=${end}`)
+    .then(r => r.json())
+    .then(data => {
+      formSection.innerHTML = `
+        <div class="toolbar"><h2>Resumen semanal (${start} a ${end})</h2><button onclick="hideModule()">← Volver</button></div>
+        <table class="medidas-table">
+          <thead><tr><th>Tratamiento</th><th>Sesiones</th><th>Ganancia</th></tr></thead>
+          <tbody>${data.map(r => `<tr><td>${r.tratamiento}</td><td>${r.cantidad_sesiones}</td><td>$${r.ganancia_total||0}</td></tr>`).join('')}</tbody>
+        </table>
+        <p><strong>Total ganancia: $${data.reduce((s,r)=>s+(r.ganancia_total||0),0).toFixed(0)}</strong></p>
+      `;
+      listSection.classList.add('hidden');
+      detailSection.classList.add('hidden');
+      formSection.classList.remove('hidden');
+    });
+}
+
+function hideModule() {
+  formSection.classList.add('hidden');
+  listSection.classList.remove('hidden');
+}
+
+// Formulario paciente (simplificado para medidas inicio/final)
+function showNewForm() { currentPhotoBase64 = null; renderForm(); listSection.classList.add('hidden'); formSection.classList.remove('hidden'); }
+async function editPatient(id) {
+  const p = await (await fetch(`/api/patients/${id}`)).json();
+  currentPhotoBase64 = p.foto;
+  renderForm(p);
+  listSection.classList.add('hidden');
+  detailSection.classList.add('hidden');
+  formSection.classList.remove('hidden');
+}
+
+function renderForm(p = null) {
+  const zonas = ['Busto','Cadera','Cintura','Brazo D','Brazo I','Abdomen','Muslo De','Muslo Iz','Pantorrilla De','Pantorrilla Iz'];
+  const medidasRows = zonas.map(z => {
+    const key = z.toLowerCase().replace(/ /g,'_');
+    const m = p?.medidas?.[key] || {};
+    return `<tr><td>${z}</td><td><input name="med_${key}_inicio" value="${m.inicio||''}"></td><td><input name="med_${key}_final" value="${m.final||''}"></td></tr>`;
+  }).join('');
+
+  formSection.innerHTML = `
+    <div class="toolbar"><h2>${p?'Editar':'Nueva'} paciente</h2><button class="secondary" onclick="cancelForm()">Cancelar</button></div>
+    <form onsubmit="savePatient(event, ${p?p.id:'null'})">
+      <div class="form-section">
+        <h3>Datos</h3>
+        <div class="form-grid">
+          <div><label>Nombre *</label><input name="nombre" required value="${p?.nombre||''}"></div>
+          <div><label>Apellido</label><input name="apellido" value="${p?.apellido||''}"></div>
+          <div><label>Teléfono</label><input name="telefono" value="${p?.telefono||''}"></div>
+          <div><label>Cédula</label><input name="cedula" value="${p?.cedula||''}"></div>
+          <div><label>Próxima cita</label><input name="proxima_cita" type="date" value="${p?.proxima_cita||''}"></div>
+          <div><label>Foto</label><input type="file" accept="image/*" onchange="previewPhoto(event)"><img id="photo-preview" class="photo-preview ${currentPhotoBase64?'':'hidden'}" src="${currentPhotoBase64||''}"></div>
+        </div>
+      </div>
+      <div class="form-section">
+        <h3>Medidas (Inicio / Final)</h3>
+        <table class="medidas-table"><thead><tr><th>Zona</th><th>Inicio</th><th>Final</th></tr></thead><tbody>${medidasRows}</tbody></table>
+      </div>
+      <div class="form-section">
+        <label>Diagnóstico</label><textarea name="diagnostico">${p?.diagnostico||''}</textarea>
+      </div>
+      <button type="submit">Guardar</button>
+    </form>
+  `;
+}
+
+function previewPhoto(e) {
+  const file = e.target.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = ev => {
+    currentPhotoBase64 = ev.target.result;
+    const img = document.getElementById('photo-preview');
+    img.src = currentPhotoBase64;
+    img.classList.remove('hidden');
+  };
+  reader.readAsDataURL(file);
+}
+
+function cancelForm() { formSection.classList.add('hidden'); listSection.classList.remove('hidden'); }
+
+async function savePatient(e, id) {
+  e.preventDefault();
+  const fd = new FormData(e.target);
+  const data = Object.fromEntries(fd);
+  const medidas = {};
+  ['busto','cadera','cintura','brazo_d','brazo_i','abdomen','muslo_de','muslo_iz','pantorrilla_de','pantorrilla_iz'].forEach(key => {
+    medidas[key] = { inicio: fd.get(`med_${key}_inicio`)||'', final: fd.get(`med_${key}_final`)||'' };
+  });
+  data.medidas = medidas;
+  data.foto = currentPhotoBase64 || null;
+
+  const method = id ? 'PUT' : 'POST';
+  const url = id ? `/api/patients/${id}` : '/api/patients';
+  const res = await fetch(url, { method, headers:{'Content-Type':'application/json'}, body: JSON.stringify(data) });
+  if (res.ok) {
+    formSection.classList.add('hidden');
+    listSection.classList.remove('hidden');
+    loadPatients();
+    alert('Guardado');
+  }
+}
+
+// Botones en toolbar
+document.addEventListener('DOMContentLoaded', () => {
+  const toolbar = document.querySelector('.toolbar');
+  if (toolbar) {
+    const div = document.createElement('div');
+    div.innerHTML = `
+      <button class="secondary" onclick="showTreatments()">Tratamientos</button>
+      <button class="secondary" onclick="showProducts()">Inventario</button>
+      <button class="secondary" onclick="showWeeklyReport()">Resumen semanal</button>
+    `;
+    toolbar.appendChild(div);
+  }
+});
+
+checkAuth();
