@@ -1,0 +1,435 @@
+const express = require('express');
+const sqlite3 = require('sqlite3').verbose();
+const cors = require('cors');
+const bodyParser = require('body-parser');
+const session = require('express-session');
+const PDFDocument = require('pdfkit');
+const path = require('path');
+
+const app = express();
+const PORT = process.env.PORT || 3000;
+const PASSWORD = process.env.APP_PASSWORD || 'laura2026';
+
+app.use(cors());
+app.use(bodyParser.json({ limit: '15mb' }));
+app.use(express.static(path.join(__dirname, 'public')));
+
+app.use(session({
+  secret: 'centro-estetico-laura-secret-2026',
+  resave: false,
+  saveUninitialized: false,
+  cookie: { secure: false, maxAge: 24 * 60 * 60 * 1000 }
+}));
+
+function requireAuth(req, res, next) {
+  if (req.session.loggedIn) return next();
+  res.status(401).json({ error: 'No autorizado' });
+}
+
+const dbPath = process.env.DATABASE_PATH || path.join(__dirname, 'database.db');
+const db = new sqlite3.Database(dbPath);
+
+db.serialize(() => {
+  // Productos / Inventario
+  db.run(`CREATE TABLE IF NOT EXISTS products (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    nombre TEXT NOT NULL,
+    precio_venta REAL DEFAULT 0,
+    cantidad INTEGER DEFAULT 0,
+    descripcion TEXT
+  )`);
+
+  db.run(`CREATE TABLE IF NOT EXISTS product_incomes (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    product_id INTEGER,
+    cantidad INTEGER,
+    fecha TEXT,
+    notas TEXT,
+    FOREIGN KEY(product_id) REFERENCES products(id)
+  )`);
+
+  // Tratamientos (agregamos ganancia)
+  db.run(`CREATE TABLE IF NOT EXISTS treatments (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    nombre TEXT NOT NULL,
+    precio REAL DEFAULT 0,
+    sesiones INTEGER DEFAULT 10,
+    ganancia_por_sesion REAL DEFAULT 0,
+    descripcion TEXT
+  )`);
+
+  // Pacientes
+  db.run(`CREATE TABLE IF NOT EXISTS patients (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    nombre TEXT NOT NULL,
+    apellido TEXT,
+    fecha TEXT,
+    direccion TEXT,
+    cedula TEXT,
+    sexo TEXT,
+    telefono TEXT,
+    estatura TEXT,
+    peso TEXT,
+    tipo_sangre TEXT,
+    edad INTEGER,
+    operaciones INTEGER DEFAULT 0,
+    cardiacas INTEGER DEFAULT 0, hematologicas INTEGER DEFAULT 0, tabaco INTEGER DEFAULT 0,
+    renales INTEGER DEFAULT 0, neurologicas INTEGER DEFAULT 0, alcohol INTEGER DEFAULT 0,
+    circulacion INTEGER DEFAULT 0, presion INTEGER DEFAULT 0, drogas INTEGER DEFAULT 0,
+    pulmonares INTEGER DEFAULT 0, piel INTEGER DEFAULT 0, biopolimeros INTEGER DEFAULT 0,
+    digestivas INTEGER DEFAULT 0, convulsiones INTEGER DEFAULT 0, hepatitis INTEGER DEFAULT 0,
+    endocrinas INTEGER DEFAULT 0, marcapaso INTEGER DEFAULT 0,
+    medidas TEXT,
+    diagnostico TEXT,
+    consentimiento INTEGER DEFAULT 0,
+    foto TEXT,
+    proxima_cita TEXT,
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+  )`);
+
+  // Múltiples tratamientos por paciente
+  db.run(`CREATE TABLE IF NOT EXISTS patient_treatments (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    patient_id INTEGER,
+    treatment_id INTEGER,
+    nombre TEXT,
+    precio REAL,
+    sesiones INTEGER,
+    ganancia_por_sesion REAL,
+    FOREIGN KEY(patient_id) REFERENCES patients(id) ON DELETE CASCADE
+  )`);
+
+  // Sesiones (ahora ligadas a patient_treatment o generales)
+  db.run(`CREATE TABLE IF NOT EXISTS sessions (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    patient_id INTEGER,
+    patient_treatment_id INTEGER,
+    numero INTEGER,
+    fecha TEXT,
+    notas TEXT,
+    es_extra INTEGER DEFAULT 0,
+    monto_extra REAL DEFAULT 0,
+    FOREIGN KEY(patient_id) REFERENCES patients(id) ON DELETE CASCADE
+  )`);
+
+  // Productos vendidos al paciente
+  db.run(`CREATE TABLE IF NOT EXISTS patient_products (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    patient_id INTEGER,
+    product_id INTEGER,
+    nombre TEXT,
+    cantidad INTEGER,
+    precio_unitario REAL,
+    fecha TEXT,
+    FOREIGN KEY(patient_id) REFERENCES patients(id) ON DELETE CASCADE
+  )`);
+
+  // Pagos
+  db.run(`CREATE TABLE IF NOT EXISTS payments (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    patient_id INTEGER,
+    monto REAL NOT NULL,
+    fecha TEXT,
+    notas TEXT,
+    FOREIGN KEY(patient_id) REFERENCES patients(id) ON DELETE CASCADE
+  )`);
+});
+
+// Auth
+app.post('/api/login', (req, res) => {
+  if (req.body.password === PASSWORD) {
+    req.session.loggedIn = true;
+    res.json({ ok: true });
+  } else res.status(401).json({ error: 'Contraseña incorrecta' });
+});
+app.post('/api/logout', (req, res) => { req.session.destroy(); res.json({ ok: true }); });
+app.get('/api/me', (req, res) => res.json({ loggedIn: !!req.session.loggedIn }));
+
+// ========== PRODUCTOS ==========
+app.get('/api/products', requireAuth, (req, res) => {
+  db.all(`SELECT * FROM products ORDER BY nombre`, [], (err, rows) => {
+    if (err) return res.status(500).json({ error: err.message });
+    res.json(rows);
+  });
+});
+
+app.post('/api/products', requireAuth, (req, res) => {
+  const { nombre, precio_venta, cantidad, descripcion } = req.body;
+  db.run(`INSERT INTO products (nombre, precio_venta, cantidad, descripcion) VALUES (?,?,?,?)`,
+    [nombre, precio_venta || 0, cantidad || 0, descripcion || ''],
+    function (err) {
+      if (err) return res.status(500).json({ error: err.message });
+      res.json({ id: this.lastID });
+    });
+});
+
+app.post('/api/products/:id/income', requireAuth, (req, res) => {
+  const { cantidad, fecha, notas } = req.body;
+  db.run(`INSERT INTO product_incomes (product_id, cantidad, fecha, notas) VALUES (?,?,?,?)`,
+    [req.params.id, cantidad, fecha, notas || ''],
+    function (err) {
+      if (err) return res.status(500).json({ error: err.message });
+      db.run(`UPDATE products SET cantidad = cantidad + ? WHERE id = ?`, [cantidad, req.params.id]);
+      res.json({ id: this.lastID });
+    });
+});
+
+app.delete('/api/products/:id', requireAuth, (req, res) => {
+  db.run(`DELETE FROM products WHERE id=?`, [req.params.id], err => res.json({ ok: true }));
+});
+
+// ========== TRATAMIENTOS ==========
+app.get('/api/treatments', requireAuth, (req, res) => {
+  db.all(`SELECT * FROM treatments ORDER BY nombre`, [], (err, rows) => {
+    if (err) return res.status(500).json({ error: err.message });
+    res.json(rows);
+  });
+});
+
+app.post('/api/treatments', requireAuth, (req, res) => {
+  const { nombre, precio, sesiones, ganancia_por_sesion, descripcion } = req.body;
+  db.run(`INSERT INTO treatments (nombre, precio, sesiones, ganancia_por_sesion, descripcion) VALUES (?,?,?,?,?)`,
+    [nombre, precio || 0, sesiones || 10, ganancia_por_sesion || 0, descripcion || ''],
+    function (err) {
+      if (err) return res.status(500).json({ error: err.message });
+      res.json({ id: this.lastID });
+    });
+});
+
+app.put('/api/treatments/:id', requireAuth, (req, res) => {
+  const { nombre, precio, sesiones, ganancia_por_sesion, descripcion } = req.body;
+  db.run(`UPDATE treatments SET nombre=?, precio=?, sesiones=?, ganancia_por_sesion=?, descripcion=? WHERE id=?`,
+    [nombre, precio, sesiones, ganancia_por_sesion, descripcion, req.params.id],
+    err => res.json({ ok: true }));
+});
+
+app.delete('/api/treatments/:id', requireAuth, (req, res) => {
+  db.run(`DELETE FROM treatments WHERE id=?`, [req.params.id], err => res.json({ ok: true }));
+});
+
+// ========== PACIENTES ==========
+app.get('/api/patients', requireAuth, (req, res) => {
+  const q = (req.query.q || '').trim();
+  const sql = q
+    ? `SELECT id, nombre, apellido, telefono, foto, proxima_cita FROM patients WHERE nombre LIKE ? OR apellido LIKE ? OR cedula LIKE ? OR telefono LIKE ? ORDER BY nombre`
+    : `SELECT id, nombre, apellido, telefono, foto, proxima_cita FROM patients ORDER BY nombre`;
+  const params = q ? [`%${q}%`, `%${q}%`, `%${q}%`, `%${q}%`] : [];
+
+  db.all(sql, params, (err, rows) => {
+    if (err) return res.status(500).json({ error: err.message });
+    const promises = rows.map(p => new Promise(resolve => {
+      db.get(`SELECT COUNT(*) as count FROM sessions WHERE patient_id = ? AND es_extra = 0`, [p.id], (e, s) => {
+        db.get(`SELECT COALESCE(SUM(precio),0) as total_tratamientos FROM patient_treatments WHERE patient_id = ?`, [p.id], (e2, t) => {
+          db.get(`SELECT COALESCE(SUM(cantidad * precio_unitario),0) as total_productos FROM patient_products WHERE patient_id = ?`, [p.id], (e3, pr) => {
+            db.get(`SELECT COALESCE(SUM(monto_extra),0) as total_extras FROM sessions WHERE patient_id = ? AND es_extra = 1`, [p.id], (e4, ex) => {
+              db.get(`SELECT COALESCE(SUM(monto),0) as pagado FROM payments WHERE patient_id = ?`, [p.id], (e5, pay) => {
+                p.sesiones_realizadas = s ? s.count : 0;
+                p.total_cuenta = (t?.total_tratamientos || 0) + (pr?.total_productos || 0) + (ex?.total_extras || 0);
+                p.pagado = pay ? pay.pagado : 0;
+                p.falta_pagar = p.total_cuenta - p.pagado;
+                resolve(p);
+              });
+            });
+          });
+        });
+      });
+    }));
+    Promise.all(promises).then(() => res.json(rows));
+  });
+});
+
+app.get('/api/patients/:id', requireAuth, (req, res) => {
+  db.get(`SELECT * FROM patients WHERE id = ?`, [req.params.id], (err, patient) => {
+    if (err || !patient) return res.status(404).json({ error: 'No encontrado' });
+    patient.medidas = patient.medidas ? JSON.parse(patient.medidas) : {};
+
+    db.all(`SELECT * FROM patient_treatments WHERE patient_id = ?`, [req.params.id], (e1, treatments) => {
+      db.all(`SELECT * FROM sessions WHERE patient_id = ? ORDER BY fecha`, [req.params.id], (e2, sessions) => {
+        db.all(`SELECT * FROM patient_products WHERE patient_id = ?`, [req.params.id], (e3, products) => {
+          db.all(`SELECT * FROM payments WHERE patient_id = ? ORDER BY fecha DESC`, [req.params.id], (e4, payments) => {
+            patient.treatments = treatments || [];
+            patient.sessions = sessions || [];
+            patient.products = products || [];
+            patient.payments = payments || [];
+
+            const totalTrat = treatments.reduce((s, t) => s + (t.precio || 0), 0);
+            const totalProd = products.reduce((s, p) => s + (p.cantidad * p.precio_unitario), 0);
+            const totalExtra = sessions.filter(s => s.es_extra).reduce((s, se) => s + (se.monto_extra || 0), 0);
+            patient.total_cuenta = totalTrat + totalProd + totalExtra;
+            patient.pagado = payments.reduce((s, p) => s + p.monto, 0);
+            patient.falta_pagar = patient.total_cuenta - patient.pagado;
+
+            res.json(patient);
+          });
+        });
+      });
+    });
+  });
+});
+
+app.post('/api/patients', requireAuth, (req, res) => {
+  const p = req.body;
+  const medidas = JSON.stringify(p.medidas || {});
+  const sql = `INSERT INTO patients (nombre, apellido, fecha, direccion, cedula, sexo, telefono, estatura, peso, tipo_sangre, edad, operaciones,
+    cardiacas, hematologicas, tabaco, renales, neurologicas, alcohol, circulacion, presion, drogas, pulmonares, piel, biopolimeros,
+    digestivas, convulsiones, hepatitis, endocrinas, marcapaso, medidas, diagnostico, consentimiento, foto, proxima_cita)
+    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`;
+
+  const values = [
+    p.nombre||'', p.apellido||'', p.fecha||'', p.direccion||'', p.cedula||'', p.sexo||'', p.telefono||'',
+    p.estatura||'', p.peso||'', p.tipo_sangre||'', p.edad||null, p.operaciones?1:0,
+    p.cardiacas?1:0, p.hematologicas?1:0, p.tabaco?1:0, p.renales?1:0, p.neurologicas?1:0, p.alcohol?1:0,
+    p.circulacion?1:0, p.presion?1:0, p.drogas?1:0, p.pulmonares?1:0, p.piel?1:0, p.biopolimeros?1:0,
+    p.digestivas?1:0, p.convulsiones?1:0, p.hepatitis?1:0, p.endocrinas?1:0, p.marcapaso?1:0,
+    medidas, p.diagnostico||'', p.consentimiento?1:0, p.foto||null, p.proxima_cita||null
+  ];
+
+  db.run(sql, values, function (err) {
+    if (err) return res.status(500).json({ error: err.message });
+    res.json({ id: this.lastID });
+  });
+});
+
+app.put('/api/patients/:id', requireAuth, (req, res) => {
+  const p = req.body;
+  const medidas = JSON.stringify(p.medidas || {});
+  const sql = `UPDATE patients SET nombre=?, apellido=?, fecha=?, direccion=?, cedula=?, sexo=?, telefono=?, estatura=?, peso=?, tipo_sangre=?, edad=?, operaciones=?,
+    cardiacas=?, hematologicas=?, tabaco=?, renales=?, neurologicas=?, alcohol=?, circulacion=?, presion=?, drogas=?, pulmonares=?, piel=?, biopolimeros=?,
+    digestivas=?, convulsiones=?, hepatitis=?, endocrinas=?, marcapaso=?, medidas=?, diagnostico=?, consentimiento=?, foto=?, proxima_cita=? WHERE id=?`;
+
+  const values = [
+    p.nombre, p.apellido, p.fecha, p.direccion, p.cedula, p.sexo, p.telefono, p.estatura, p.peso, p.tipo_sangre, p.edad, p.operaciones?1:0,
+    p.cardiacas?1:0, p.hematologicas?1:0, p.tabaco?1:0, p.renales?1:0, p.neurologicas?1:0, p.alcohol?1:0,
+    p.circulacion?1:0, p.presion?1:0, p.drogas?1:0, p.pulmonares?1:0, p.piel?1:0, p.biopolimeros?1:0,
+    p.digestivas?1:0, p.convulsiones?1:0, p.hepatitis?1:0, p.endocrinas?1:0, p.marcapaso?1:0,
+    medidas, p.diagnostico, p.consentimiento?1:0, p.foto||null, p.proxima_cita||null, req.params.id
+  ];
+
+  db.run(sql, values, err => {
+    if (err) return res.status(500).json({ error: err.message });
+    res.json({ ok: true });
+  });
+});
+
+app.delete('/api/patients/:id', requireAuth, (req, res) => {
+  db.run(`DELETE FROM patients WHERE id=?`, [req.params.id], () => {
+    db.run(`DELETE FROM sessions WHERE patient_id=?`, [req.params.id]);
+    db.run(`DELETE FROM payments WHERE patient_id=?`, [req.params.id]);
+    db.run(`DELETE FROM patient_treatments WHERE patient_id=?`, [req.params.id]);
+    db.run(`DELETE FROM patient_products WHERE patient_id=?`, [req.params.id]);
+    res.json({ ok: true });
+  });
+});
+
+// Agregar tratamiento a paciente
+app.post('/api/patients/:id/treatments', requireAuth, (req, res) => {
+  const { treatment_id, nombre, precio, sesiones, ganancia_por_sesion } = req.body;
+  db.run(`INSERT INTO patient_treatments (patient_id, treatment_id, nombre, precio, sesiones, ganancia_por_sesion) VALUES (?,?,?,?,?,?)`,
+    [req.params.id, treatment_id, nombre, precio, sesiones, ganancia_por_sesion || 0],
+    function (err) {
+      if (err) return res.status(500).json({ error: err.message });
+      res.json({ id: this.lastID });
+    });
+});
+
+app.delete('/api/patient-treatments/:id', requireAuth, (req, res) => {
+  db.run(`DELETE FROM patient_treatments WHERE id=?`, [req.params.id], err => res.json({ ok: true }));
+});
+
+// Sesiones (normales o extras)
+app.post('/api/patients/:id/sessions', requireAuth, (req, res) => {
+  const { numero, fecha, notas, es_extra, monto_extra, patient_treatment_id } = req.body;
+  db.run(`INSERT INTO sessions (patient_id, patient_treatment_id, numero, fecha, notas, es_extra, monto_extra) VALUES (?,?,?,?,?,?,?)`,
+    [req.params.id, patient_treatment_id || null, numero || 0, fecha, notas || '', es_extra ? 1 : 0, monto_extra || 0],
+    function (err) {
+      if (err) return res.status(500).json({ error: err.message });
+      res.json({ id: this.lastID });
+    });
+});
+
+app.delete('/api/sessions/:id', requireAuth, (req, res) => {
+  db.run(`DELETE FROM sessions WHERE id=?`, [req.params.id], err => res.json({ ok: true }));
+});
+
+// Productos al paciente (descuenta inventario)
+app.post('/api/patients/:id/products', requireAuth, (req, res) => {
+  const { product_id, cantidad, precio_unitario } = req.body;
+  db.get(`SELECT nombre, cantidad FROM products WHERE id=?`, [product_id], (err, prod) => {
+    if (err || !prod) return res.status(404).json({ error: 'Producto no encontrado' });
+    if (prod.cantidad < cantidad) return res.status(400).json({ error: 'No hay suficiente stock' });
+
+    db.run(`INSERT INTO patient_products (patient_id, product_id, nombre, cantidad, precio_unitario, fecha) VALUES (?,?,?,?,?,?)`,
+      [req.params.id, product_id, prod.nombre, cantidad, precio_unitario || 0, new Date().toISOString().slice(0,10)],
+      function (err2) {
+        if (err2) return res.status(500).json({ error: err2.message });
+        db.run(`UPDATE products SET cantidad = cantidad - ? WHERE id = ?`, [cantidad, product_id]);
+        res.json({ id: this.lastID });
+      });
+  });
+});
+
+app.delete('/api/patient-products/:id', requireAuth, (req, res) => {
+  db.get(`SELECT product_id, cantidad FROM patient_products WHERE id=?`, [req.params.id], (err, row) => {
+    if (row) {
+      db.run(`UPDATE products SET cantidad = cantidad + ? WHERE id = ?`, [row.cantidad, row.product_id]);
+    }
+    db.run(`DELETE FROM patient_products WHERE id=?`, [req.params.id], err => res.json({ ok: true }));
+  });
+});
+
+// Pagos
+app.post('/api/patients/:id/payments', requireAuth, (req, res) => {
+  const { monto, fecha, notas } = req.body;
+  db.run(`INSERT INTO payments (patient_id, monto, fecha, notas) VALUES (?,?,?,?)`,
+    [req.params.id, monto, fecha, notas || ''], function (err) {
+      if (err) return res.status(500).json({ error: err.message });
+      res.json({ id: this.lastID });
+    });
+});
+
+app.delete('/api/payments/:id', requireAuth, (req, res) => {
+  db.run(`DELETE FROM payments WHERE id=?`, [req.params.id], err => res.json({ ok: true }));
+});
+
+// Reporte semanal de ganancias
+app.get('/api/reports/weekly', requireAuth, (req, res) => {
+  const { start, end } = req.query; // YYYY-MM-DD
+  const sql = `
+    SELECT 
+      COALESCE(pt.nombre, 'Sin tratamiento') as tratamiento,
+      COUNT(s.id) as cantidad_sesiones,
+      SUM(COALESCE(pt.ganancia_por_sesion, 0)) as ganancia_total
+    FROM sessions s
+    LEFT JOIN patient_treatments pt ON s.patient_treatment_id = pt.id
+    WHERE s.fecha BETWEEN ? AND ? AND s.es_extra = 0
+    GROUP BY pt.nombre
+    ORDER BY ganancia_total DESC
+  `;
+  db.all(sql, [start || '2000-01-01', end || '2099-12-31'], (err, rows) => {
+    if (err) return res.status(500).json({ error: err.message });
+    res.json(rows);
+  });
+});
+
+// PDF básico
+app.get('/api/patients/:id/pdf', requireAuth, (req, res) => {
+  db.get(`SELECT * FROM patients WHERE id=?`, [req.params.id], (err, patient) => {
+    if (!patient) return res.status(404).send('No encontrado');
+    const doc = new PDFDocument({ margin: 40 });
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Content-Disposition', `attachment; filename="historia-${patient.nombre}.pdf"`);
+    doc.pipe(res);
+    doc.fontSize(18).text('Laura Nuñez Centro Estético', { align: 'center' });
+    doc.fontSize(14).text('Historia Clínica', { align: 'center' });
+    doc.moveDown();
+    doc.fontSize(12).text(`${patient.nombre} ${patient.apellido || ''}`);
+    doc.text(`Tel: ${patient.telefono || '-'}`);
+    doc.end();
+  });
+});
+
+app.listen(PORT, () => {
+  console.log(`Servidor en puerto ${PORT}`);
+  console.log(`Contraseña: ${PASSWORD}`);
+  console.log(`DB: ${dbPath}`);
+});
