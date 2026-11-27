@@ -132,7 +132,7 @@ async function showDetail(id) {
           <button class="small danger" onclick="deletePatientProduct(${pr.id})">Quitar</button>
         </div>
       `).join('')}
-      <button style="margin-top:0.8rem;" onclick="addProductToPatient(${p.id})">+ Agregar producto</button>
+      <button style="margin-top:0.8rem;" onclick="addProductToPatient(event, ${p.id})">+ Agregar producto</button>
     </div>
 
     <div class="form-section">
@@ -229,26 +229,39 @@ async function deletePatientTreatment(id) {
 }
 
 function addSession(event, patientId, isExtra) {
-  const formHtml = `
-    <div class="form-section" id="add-session-form" style="margin-top:1rem;">
-      <h3>${isExtra ? 'Agregar extra' : 'Marcar sesión'}</h3>
-      <form onsubmit="saveSession(event, ${patientId}, ${isExtra})">
-        <div class="form-grid">
-          <div><label>Fecha</label><input name="fecha" type="date" value="${new Date().toISOString().slice(0,10)}" required></div>
-          ${isExtra 
-            ? '<div><label>Monto extra</label><input name="monto_extra" type="number" step="0.01" required></div>'
-            : '<div><label>Número de sesión</label><input name="numero" type="number" required></div>'
-          }
-          <div style="grid-column:1/-1"><label>Notas</label><input name="notas"></div>
-        </div>
-        <div style="margin-top:1rem;">
-          <button type="submit">Guardar</button>
-          <button type="button" class="secondary" onclick="document.getElementById('add-session-form').remove()">Cancelar</button>
-        </div>
-      </form>
-    </div>
-  `;
-  event.target.insertAdjacentHTML('afterend', formHtml);
+  // Cargar tratamientos del paciente para el select
+  fetch(`/api/patients/${patientId}`).then(r => r.json()).then(p => {
+    const treatOptions = (p.treatments || []).map(t => 
+      `<option value="${t.id}">${t.nombre}</option>`
+    ).join('');
+
+    const formHtml = `
+      <div class="form-section" id="add-session-form" style="margin-top:1rem;">
+        <h3>${isExtra ? 'Agregar extra' : 'Marcar sesión'}</h3>
+        <form onsubmit="saveSession(event, ${patientId}, ${isExtra})">
+          <div class="form-grid">
+            <div><label>Fecha</label><input name="fecha" type="date" value="${new Date().toISOString().slice(0,10)}" required></div>
+            ${isExtra 
+              ? '<div><label>Monto extra</label><input name="monto_extra" type="number" step="0.01" required></div>'
+              : '<div><label>Número de sesión</label><input name="numero" type="number" required></div>'
+            }
+            <div><label>Tratamiento (opcional)</label>
+              <select name="patient_treatment_id">
+                <option value="">-- Sin especificar --</option>
+                ${treatOptions}
+              </select>
+            </div>
+            <div style="grid-column:1/-1"><label>Notas</label><input name="notas"></div>
+          </div>
+          <div style="margin-top:1rem;">
+            <button type="submit">Guardar</button>
+            <button type="button" class="secondary" onclick="document.getElementById('add-session-form').remove()">Cancelar</button>
+          </div>
+        </form>
+      </div>
+    `;
+    event.target.insertAdjacentHTML('afterend', formHtml);
+  });
 }
 
 async function saveSession(e, patientId, isExtra) {
@@ -257,6 +270,7 @@ async function saveSession(e, patientId, isExtra) {
   data.es_extra = isExtra;
   data.monto_extra = parseFloat(data.monto_extra) || 0;
   data.numero = parseInt(data.numero) || 0;
+  data.patient_treatment_id = data.patient_treatment_id || null;
 
   await fetch(`/api/patients/${patientId}/sessions`, {
     method: 'POST',
