@@ -25,8 +25,8 @@ function requireAuth(req, res, next) {
   if (req.session.loggedIn) return next();
   res.status(401).json({ error: 'No autorizado' });
 }
-
-const db = new sqlite3.Database(path.join(__dirname, 'database.db'));
+const dbPath = process.env.DATABASE_PATH || path.join(__dirname, 'database.db');
+const db = new sqlite3.Database(dbPath);
 
 db.serialize(() => {
   db.run(`CREATE TABLE IF NOT EXISTS treatments (
