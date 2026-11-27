@@ -411,20 +411,144 @@ app.get('/api/reports/weekly', requireAuth, (req, res) => {
   });
 });
 
-// PDF básico
+// PDF completo
 app.get('/api/patients/:id/pdf', requireAuth, (req, res) => {
   db.get(`SELECT * FROM patients WHERE id=?`, [req.params.id], (err, patient) => {
     if (!patient) return res.status(404).send('No encontrado');
-    const doc = new PDFDocument({ margin: 40 });
-    res.setHeader('Content-Type', 'application/pdf');
-    res.setHeader('Content-Disposition', `attachment; filename="historia-${patient.nombre}.pdf"`);
-    doc.pipe(res);
-    doc.fontSize(18).text('Laura Nuñez Centro Estético', { align: 'center' });
-    doc.fontSize(14).text('Historia Clínica', { align: 'center' });
-    doc.moveDown();
-    doc.fontSize(12).text(`${patient.nombre} ${patient.apellido || ''}`);
-    doc.text(`Tel: ${patient.telefono || '-'}`);
-    doc.end();
+
+    db.all(`SELECT * FROM patient_treatments WHERE patient_id=?`, [req.params.id], (e1, treatments) => {
+      db.all(`SELECT * FROM sessions WHERE patient_id=? ORDER BY fecha`, [req.params.id], (e2, sessions) => {
+        db.all(`SELECT * FROM patient_products WHERE patient_id=?`, [req.params.id], (e3, products) => {
+          db.all(`SELECT * FROM payments WHERE patient_id=? ORDER BY fecha`, [req.params.id], (e4, payments) => {
+
+            const doc = new PDFDocument({ margin: 40, size: 'A4' });
+            res.setHeader('Content-Type', 'application/pdf');
+            res.setHeader('Content-Disposition', `attachment; filename="historia-${patient.nombre || 'paciente'}.pdf"`);
+            doc.pipe(res);
+
+            // Encabezado
+            doc.fontSize(18).text('Laura Nuñez Centro Estético', { align: 'center' });
+            doc.fontSize(14).text('Historia Clínica', { align: 'center' });
+            doc.moveDown(0.5);
+            doc.moveTo(40, doc.y).lineTo(555, doc.y).stroke();
+            doc.moveDown();
+
+            // Datos del paciente
+            doc.fontSize(13).text('Datos del Paciente', { underline: true });
+            doc.fontSize(11);
+            doc.text(`Nombre: ${patient.nombre || ''} ${patient.apellido || ''}`);
+            doc.text(`Cédula: ${patient.cedula || '-'}    Teléfono: ${patient.telefono || '-'}`);
+            doc.text(`Sexo: ${patient.sexo || '-'}    Edad: ${patient.edad || '-'}    Sangre: ${patient.tipo_sangre || '-'}`);
+            doc.text(`Estatura: ${patient.estatura || '-'}    Peso: ${patient.peso || '-'}`);
+            doc.text(`Dirección: ${patient.direccion || '-'}`);
+            doc.text(`Operaciones: ${patient.operaciones ? 'Sí' : 'No'}`);
+            doc.text(`Consentimiento firmado: ${patient.consentimiento ? 'Sí' : 'No'}`);
+            doc.text(`Próxima cita: ${patient.proxima_cita || '-'}`);
+            doc.moveDown();
+
+            // Datos clínicos
+            doc.fontSize(13).text('Datos Clínicos', { underline: true });
+            const clinicos = [];
+            if (patient.cardiacas) clinicos.push('Cardiacas');
+            if (patient.hematologicas) clinicos.push('Hematológicas');
+            if (patient.tabaco) clinicos.push('Tabaco');
+            if (patient.renales) clinicos.push('Renales');
+            if (patient.neurologicas) clinicos.push('Neurológicas');
+            if (patient.alcohol) clinicos.push('Alcohol');
+            if (patient.circulacion) clinicos.push('Circulación');
+            if (patient.presion) clinicos.push('Presión');
+            if (patient.drogas) clinicos.push('Drogas');
+            if (patient.pulmonares) clinicos.push('Pulmonares');
+            if (patient.piel) clinicos.push('Problemas de piel');
+            if (patient.biopolimeros) clinicos.push('Biopolímeros');
+            if (patient.digestivas) clinicos.push('Digestivas');
+            if (patient.convulsiones) clinicos.push('Convulsiones');
+            if (patient.hepatitis) clinicos.push('Hepatitis');
+            if (patient.endocrinas) clinicos.push('Endocrinas');
+            if (patient.marcapaso) clinicos.push('Marcapaso');
+            doc.fontSize(11).text(clinicos.length ? clinicos.join(', ') : 'Ninguno reportado');
+            doc.moveDown();
+
+            // Tratamientos
+            doc.fontSize(13).text('Tratamientos', { underline: true });
+            if (treatments.length === 0) {
+              doc.fontSize(11).text('Sin tratamientos registrados');
+            } else {
+              treatments.forEach(t => {
+                doc.fontSize(11).text(`• ${t.nombre} — $${t.precio || 0} (${t.sesiones || 0} sesiones)`);
+              });
+            }
+            doc.moveDown();
+
+            // Sesiones
+            doc.fontSize(13).text('Sesiones', { underline: true });
+            const normales = sessions.filter(s => !s.es_extra);
+            const extras = sessions.filter(s => s.es_extra);
+            if (normales.length === 0 && extras.length === 0) {
+              doc.fontSize(11).text('Sin sesiones');
+            } else {
+              normales.forEach(s => doc.fontSize(11).text(`Sesión ${s.numero || ''} — ${s.fecha} ${s.notas ? '('+s.notas+')' : ''}`));
+              if (extras.length) {
+                doc.moveDown(0.3);
+                doc.fontSize(11).text('Extras:');
+                extras.forEach(s => doc.text(`  Extra ${s.fecha} — $${s.monto_extra || 0} ${s.notas ? '('+s.notas+')' : ''}`));
+              }
+            }
+            doc.moveDown();
+
+            // Productos
+            doc.fontSize(13).text('Productos', { underline: true });
+            if (products.length === 0) {
+              doc.fontSize(11).text('Sin productos');
+            } else {
+              products.forEach(pr => {
+                doc.fontSize(11).text(`• ${pr.nombre} x${pr.cantidad} — $${(pr.cantidad * pr.precio_unitario).toFixed(0)} (${pr.fecha})`);
+              });
+            }
+            doc.moveDown();
+
+            // Pagos
+            doc.fontSize(13).text('Abonos / Pagos', { underline: true });
+            const totalPagado = payments.reduce((s, p) => s + (p.monto || 0), 0);
+            if (payments.length === 0) {
+              doc.fontSize(11).text('Sin abonos');
+            } else {
+              payments.forEach(p => doc.fontSize(11).text(`${p.fecha}: $${p.monto} ${p.notas ? '('+p.notas+')' : ''}`));
+            }
+            doc.moveDown(0.5);
+            doc.fontSize(11).text(`Total abonado: $${totalPagado.toFixed(0)}`);
+
+            // Totales
+            const totalTrat = treatments.reduce((s, t) => s + (t.precio || 0), 0);
+            const totalProd = products.reduce((s, p) => s + (p.cantidad * p.precio_unitario), 0);
+            const totalExtra = extras.reduce((s, se) => s + (se.monto_extra || 0), 0);
+            const totalCuenta = totalTrat + totalProd + totalExtra;
+            doc.moveDown();
+            doc.fontSize(12).text(`Total cuenta: $${totalCuenta.toFixed(0)}    Falta por pagar: $${(totalCuenta - totalPagado).toFixed(0)}`, { underline: true });
+
+            // Medidas
+            doc.moveDown();
+            doc.fontSize(13).text('Medidas', { underline: true });
+            const medidas = patient.medidas ? JSON.parse(patient.medidas) : {};
+            const zonas = ['busto','cadera','cintura','brazo_d','brazo_i','abdomen','muslo_de','muslo_iz','pantorrilla_de','pantorrilla_iz'];
+            const nombres = ['Busto','Cadera','Cintura','Brazo D','Brazo I','Abdomen','Muslo De','Muslo Iz','Pantorrilla De','Pantorrilla Iz'];
+            zonas.forEach((z, i) => {
+              const m = medidas[z] || {};
+              const perdida = (parseFloat(m.inicio) || 0) - (parseFloat(m.final) || 0);
+              if (m.inicio || m.final) {
+                doc.fontSize(10).text(`${nombres[i]}: Inicio ${m.inicio || '-'} → Final ${m.final || '-'} (Perdió: ${perdida > 0 ? perdida.toFixed(1) : '-'})`);
+              }
+            });
+
+            doc.moveDown(2);
+            doc.fontSize(9).text('Documento generado automáticamente — Laura Nuñez Centro Estético', { align: 'center' });
+            doc.text(`Fecha de impresión: ${new Date().toLocaleDateString('es-MX')}`, { align: 'center' });
+
+            doc.end();
+          });
+        });
+      });
+    });
   });
 });
 
