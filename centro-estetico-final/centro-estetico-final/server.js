@@ -401,8 +401,8 @@ app.get('/api/reports/weekly', requireAuth, (req, res) => {
       SUM(COALESCE(pt.ganancia_por_sesion, 0)) as ganancia_total
     FROM sessions s
     LEFT JOIN patient_treatments pt ON s.patient_treatment_id = pt.id
-    WHERE s.fecha BETWEEN ? AND ? AND s.es_extra = 0
-    GROUP BY pt.nombre
+    WHERE s.fecha BETWEEN ? AND ? AND (s.es_extra = 0 OR s.es_extra IS NULL)
+    GROUP BY COALESCE(pt.nombre, 'Sin tratamiento')
     ORDER BY ganancia_total DESC
   `;
   db.all(sql, [start || '2000-01-01', end || '2099-12-31'], (err, rows) => {
