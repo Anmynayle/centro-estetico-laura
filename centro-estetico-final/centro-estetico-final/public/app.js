@@ -458,6 +458,8 @@ function renderTreatments() {
       </div>
     `).join('');
 }
+
+async function deleteTreatment(id) {
   if (!confirm('¿Eliminar?')) return;
   await fetch(`/api/treatments/${id}`, {method:'DELETE'});
   await loadTreatments();
