@@ -395,7 +395,8 @@ async function deletePatient(id) {
 function downloadPDF(id) { window.open(`/api/patients/${id}/pdf`); }
 
 // ========== MÓDULOS ==========
-function showTreatments() {
+async function showTreatments() {
+  await loadTreatments();
   formSection.innerHTML = `
     <div class="toolbar"><h2>Tratamientos</h2><button onclick="hideModule()">← Volver</button></div>
     <div id="treatment-form-container"></div>
@@ -439,7 +440,24 @@ async function saveTreatment(e) {
   renderTreatments();
 }
 
-async function deleteTreatment(id) {
+function renderTreatments() {
+  const list = document.getElementById('treatments-list');
+  if (!list) return;
+  list.innerHTML = treatments.length === 0
+    ? '<p style="color:#666;padding:1rem;">No hay tratamientos creados.</p>'
+    : treatments.map(t => `
+      <div class="card" style="cursor:default;">
+        <div>
+          <strong>${t.nombre}</strong><br>
+          <small>$${t.precio || 0} · ${t.sesiones || 0} sesiones · Ganancia $${t.ganancia_por_sesion || 0}/sesión</small>
+          ${t.descripcion ? '<br><small>' + t.descripcion + '</small>' : ''}
+        </div>
+        <div>
+          <button class="small danger" onclick="deleteTreatment(${t.id})">Eliminar</button>
+        </div>
+      </div>
+    `).join('');
+}
   if (!confirm('¿Eliminar?')) return;
   await fetch(`/api/treatments/${id}`, {method:'DELETE'});
   await loadTreatments();
