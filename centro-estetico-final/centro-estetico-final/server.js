@@ -426,8 +426,8 @@ app.get('/api/patients/:id/pdf', requireAuth, (req, res) => {
             res.setHeader('Content-Disposition', `attachment; filename="historia-${(patient.nombre || 'paciente').replace(/\s+/g, '_')}.pdf"`);
             doc.pipe(res);
 
-            const L = 35;
-            const W = 525;
+            const L = 40;
+            const W = 515;
 
             // Encabezado
             doc.rect(0, 0, 595, 70).fill('#111111');
@@ -480,22 +480,26 @@ app.get('/api/patients/:id/pdf', requireAuth, (req, res) => {
 
             function drawTable(headers, rows, colWidths) {
               if (!rows.length) return;
+              const totalW = colWidths.reduce((a, b) => a + b, 0);
+              const scale = totalW > W ? W / totalW : 1;
+              const widths = colWidths.map(w => w * scale);
+
               const startY = doc.y;
               doc.rect(L, startY, W, 16).fill('#eeeeee');
               doc.fillColor('#000').fontSize(8).font('Helvetica-Bold');
               let x = L + 4;
               headers.forEach((h, i) => {
-                doc.text(h, x, startY + 4, { width: colWidths[i] - 8 });
-                x += colWidths[i];
+                doc.text(h, x, startY + 4, { width: widths[i] - 6, ellipsis: true });
+                x += widths[i];
               });
               doc.font('Helvetica');
               let y = startY + 18;
               rows.forEach(row => {
-                if (y > 760) { doc.addPage(); y = 50; }
+                if (y > 750) { doc.addPage(); y = 50; }
                 x = L + 4;
                 row.forEach((cell, i) => {
-                  doc.fontSize(8).text(String(cell ?? ''), x, y, { width: colWidths[i] - 8 });
-                  x += colWidths[i];
+                  doc.fontSize(8).text(String(cell ?? ''), x, y, { width: widths[i] - 6, ellipsis: true });
+                  x += widths[i];
                 });
                 y += 14;
               });
