@@ -728,7 +728,6 @@ document.addEventListener('DOMContentLoaded', () => {
   if (toolbar) {
     const div = document.createElement('div');
     div.innerHTML = `
-      <button class="secondary" onclick="showTreatments()">Tratamientos</button>
       <button class="secondary" onclick="showProducts()">Inventario</button>
       <button class="secondary" onclick="showWeeklyReport()">Resumen semanal</button>
     `;
