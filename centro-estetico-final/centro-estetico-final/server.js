@@ -252,6 +252,8 @@ app.get('/api/treatments/:id/check', requireAuth, (req, res) => {
     res.json({ assigned: row ? row.count : 0 });
   });
 });
+
+app.delete('/api/treatments/:id', requireAuth, (req, res) => {
   db.get(`SELECT COUNT(*) as count FROM patient_treatments WHERE treatment_id = ?`, [req.params.id], (err, row) => {
     if (err) return res.status(500).json({ error: err.message });
     if (row && row.count > 0) {
