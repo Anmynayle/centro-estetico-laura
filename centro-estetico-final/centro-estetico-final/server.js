@@ -55,6 +55,7 @@ db.serialize(() => {
     precio REAL DEFAULT 0,
     sesiones INTEGER DEFAULT 10,
     ganancia_por_sesion REAL DEFAULT 0,
+    pago_masajista REAL DEFAULT 0,
     descripcion TEXT
   )`);
 
@@ -221,9 +222,9 @@ app.get('/api/treatments', requireAuth, (req, res) => {
 });
 
 app.post('/api/treatments', requireAuth, (req, res) => {
-  const { nombre, precio, sesiones, ganancia_por_sesion, descripcion } = req.body;
-  db.run(`INSERT INTO treatments (nombre, precio, sesiones, ganancia_por_sesion, descripcion) VALUES (?,?,?,?,?)`,
-    [nombre, precio || 0, sesiones || 10, ganancia_por_sesion || 0, descripcion || ''],
+  const { nombre, precio, sesiones, ganancia_por_sesion, pago_masajista, descripcion } = req.body;
+  db.run(`INSERT INTO treatments (nombre, precio, sesiones, ganancia_por_sesion, pago_masajista, descripcion) VALUES (?,?,?,?,?,?)`,
+    [nombre, precio || 0, sesiones || 10, ganancia_por_sesion || 0, pago_masajista || 0, descripcion || ''],
     function (err) {
       if (err) return res.status(500).json({ error: err.message });
       res.json({ id: this.lastID });
@@ -231,9 +232,9 @@ app.post('/api/treatments', requireAuth, (req, res) => {
 });
 
 app.put('/api/treatments/:id', requireAuth, (req, res) => {
-  const { nombre, precio, sesiones, ganancia_por_sesion, descripcion } = req.body;
-  db.run(`UPDATE treatments SET nombre=?, precio=?, sesiones=?, ganancia_por_sesion=?, descripcion=? WHERE id=?`,
-    [nombre, precio, sesiones, ganancia_por_sesion, descripcion, req.params.id],
+  const { nombre, precio, sesiones, ganancia_por_sesion, pago_masajista, descripcion } = req.body;
+  db.run(`UPDATE treatments SET nombre=?, precio=?, sesiones=?, ganancia_por_sesion=?, pago_masajista=?, descripcion=? WHERE id=?`,
+    [nombre, precio, sesiones, ganancia_por_sesion, pago_masajista, descripcion, req.params.id],
     err => res.json({ ok: true }));
 });
 
