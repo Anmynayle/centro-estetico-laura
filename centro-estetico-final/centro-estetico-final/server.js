@@ -22,8 +22,13 @@ app.use(session({
 }));
 
 function requireAuth(req, res, next) {
-  if (req.session.loggedIn) return next();
+  if (req.session.loggedIn || req.session.therapistId) return next();
   res.status(401).json({ error: 'No autorizado' });
+}
+
+function requireAdmin(req, res, next) {
+  if (req.session.loggedIn) return next();
+  res.status(401).json({ error: 'Solo administradora' });
 }
 
 const dbPath = process.env.DATABASE_PATH || path.join(__dirname, 'database.db');
