@@ -320,10 +320,6 @@ async function deletePatientTreatment(id) {
   await fetch(`/api/patient-treatments/${id}`, {method:'DELETE'});
   if (currentPatientId) showDetail(currentPatientId);
 }
-  if (!confirm('¿Quitar tratamiento?')) return;
-  await fetch(`/api/patient-treatments/${id}`, {method:'DELETE'});
-  if (currentPatientId) showDetail(currentPatientId);
-}
 
 function addSession(event, patientId, isExtra) {
   // Cargar tratamientos del paciente para el select
