@@ -64,6 +64,11 @@ db.serialize(() => {
     descripcion TEXT
   )`);
 
+  // Migración: agregar columna si no existe
+  db.run(`ALTER TABLE treatments ADD COLUMN pago_masajista REAL DEFAULT 0`, (err) => {
+    // Ignorar error si la columna ya existe
+  });
+
   // Pacientes
   db.run(`CREATE TABLE IF NOT EXISTS patients (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
