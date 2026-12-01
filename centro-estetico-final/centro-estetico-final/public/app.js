@@ -578,13 +578,6 @@ async function deleteTreatment(id) {
   renderTreatments();
 }
 
-async function deleteTreatment(id) {
-  if (!confirm('¿Eliminar?')) return;
-  await fetch(`/api/treatments/${id}`, {method:'DELETE'});
-  await loadTreatments();
-  renderTreatments();
-}
-
 function showProducts() {
   formSection.innerHTML = `
     <div class="toolbar"><h2>Inventario de Productos</h2><button onclick="hideModule()">← Volver</button></div>
