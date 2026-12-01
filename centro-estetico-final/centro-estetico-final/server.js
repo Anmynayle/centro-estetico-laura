@@ -124,6 +124,25 @@ db.serialize(() => {
     FOREIGN KEY(patient_id) REFERENCES patients(id) ON DELETE CASCADE
   )`);
 
+  // Terapeutas
+  db.run(`CREATE TABLE IF NOT EXISTS therapists (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    nombre TEXT NOT NULL,
+    pin TEXT,
+    activo INTEGER DEFAULT 1
+  )`);
+
+  // Atenciones diarias
+  db.run(`CREATE TABLE IF NOT EXISTS daily_attentions (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    fecha TEXT,
+    therapist_id INTEGER,
+    patient_id INTEGER,
+    treatment_id INTEGER,
+    monto REAL,
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+  )`);
+
   // Pagos
   db.run(`CREATE TABLE IF NOT EXISTS payments (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -143,7 +162,22 @@ app.post('/api/login', (req, res) => {
   } else res.status(401).json({ error: 'Contraseña incorrecta' });
 });
 app.post('/api/logout', (req, res) => { req.session.destroy(); res.json({ ok: true }); });
-app.get('/api/me', (req, res) => res.json({ loggedIn: !!req.session.loggedIn }));
+app.post('/api/login-therapist', (req, res) => {
+  const { pin } = req.body;
+  db.get(`SELECT * FROM therapists WHERE pin = ? AND activo = 1`, [pin], (err, therapist) => {
+    if (err || !therapist) return res.status(401).json({ error: 'PIN incorrecto' });
+    req.session.therapistId = therapist.id;
+    req.session.therapistName = therapist.nombre;
+    req.session.loggedIn = false; // no es admin
+    res.json({ ok: true, name: therapist.nombre, id: therapist.id });
+  });
+});
+
+app.get('/api/me', (req, res) => {
+  if (req.session.loggedIn) return res.json({ role: 'admin' });
+  if (req.session.therapistId) return res.json({ role: 'therapist', id: req.session.therapistId, name: req.session.therapistName });
+  res.json({ role: null });
+});
 
 // ========== PRODUCTOS ==========
 app.get('/api/products', requireAuth, (req, res) => {
@@ -392,6 +426,65 @@ app.delete('/api/payments/:id', requireAuth, (req, res) => {
 });
 
 // Reporte semanal de ganancias
+// ========== TERAPEUTAS ==========
+app.get('/api/therapists', requireAuth, (req, res) => {
+  db.all(`SELECT * FROM therapists ORDER BY nombre`, [], (err, rows) => {
+    if (err) return res.status(500).json({ error: err.message });
+    res.json(rows);
+  });
+});
+
+app.post('/api/therapists', requireAuth, (req, res) => {
+  const { nombre, pin, activo } = req.body;
+  db.run(`INSERT INTO therapists (nombre, pin, activo) VALUES (?,?,?)`,
+    [nombre, pin || '1234', activo !== undefined ? activo : 1],
+    function (err) {
+      if (err) return res.status(500).json({ error: err.message });
+      res.json({ id: this.lastID });
+    });
+});
+
+app.put('/api/therapists/:id', requireAuth, (req, res) => {
+  const { nombre, pin, activo } = req.body;
+  db.run(`UPDATE therapists SET nombre=?, pin=?, activo=? WHERE id=?`,
+    [nombre, pin, activo, req.params.id],
+    err => res.json({ ok: true }));
+});
+
+app.delete('/api/therapists/:id', requireAuth, (req, res) => {
+  db.run(`DELETE FROM therapists WHERE id=?`, [req.params.id], err => res.json({ ok: true }));
+});
+
+// ========== ATENCIONES DIARIAS ==========
+app.post('/api/attentions', requireAuth, (req, res) => {
+  const { fecha, therapist_id, patient_id, treatment_id, monto } = req.body;
+  db.run(`INSERT INTO daily_attentions (fecha, therapist_id, patient_id, treatment_id, monto) VALUES (?,?,?,?,?)`,
+    [fecha, therapist_id, patient_id, treatment_id, monto || 0],
+    function (err) {
+      if (err) return res.status(500).json({ error: err.message });
+      res.json({ id: this.lastID });
+    });
+});
+
+app.get('/api/reports/therapists-weekly', requireAuth, (req, res) => {
+  const { start, end } = req.query;
+  const sql = `
+    SELECT 
+      t.nombre as terapeuta,
+      COUNT(da.id) as cantidad,
+      SUM(da.monto) as total_a_pagar
+    FROM daily_attentions da
+    JOIN therapists t ON da.therapist_id = t.id
+    WHERE da.fecha BETWEEN ? AND ?
+    GROUP BY t.id, t.nombre
+    ORDER BY total_a_pagar DESC
+  `;
+  db.all(sql, [start || '2000-01-01', end || '2099-12-31'], (err, rows) => {
+    if (err) return res.status(500).json({ error: err.message });
+    res.json(rows);
+  });
+});
+
 app.get('/api/reports/weekly', requireAuth, (req, res) => {
   const { start, end } = req.query; // YYYY-MM-DD
   const sql = `
