@@ -61,13 +61,12 @@ db.serialize(() => {
     sesiones INTEGER DEFAULT 10,
     ganancia_por_sesion REAL DEFAULT 0,
     pago_masajista REAL DEFAULT 0,
+    activo INTEGER DEFAULT 1,
     descripcion TEXT
   )`);
 
-  // Migración: agregar columna si no existe
-  db.run(`ALTER TABLE treatments ADD COLUMN pago_masajista REAL DEFAULT 0`, (err) => {
-    // Ignorar error si la columna ya existe
-  });
+  db.run(`ALTER TABLE treatments ADD COLUMN pago_masajista REAL DEFAULT 0`, () => {});
+  db.run(`ALTER TABLE treatments ADD COLUMN activo INTEGER DEFAULT 1`, () => {});
 
   // Pacientes
   db.run(`CREATE TABLE IF NOT EXISTS patients (
@@ -475,6 +474,25 @@ app.post('/api/attentions', requireAuth, (req, res) => {
       if (err) return res.status(500).json({ error: err.message });
       res.json({ id: this.lastID });
     });
+});
+
+app.get('/api/reports/my-attentions', requireAuth, (req, res) => {
+  if (!req.session.therapistId) return res.status(403).json({ error: 'Solo masajistas' });
+  const { start, end } = req.query;
+  const sql = `
+    SELECT da.fecha, p.nombre || ' ' || COALESCE(p.apellido,'') as paciente, 
+           tr.nombre as tratamiento, da.monto
+    FROM daily_attentions da
+    LEFT JOIN patients p ON da.patient_id = p.id
+    LEFT JOIN treatments tr ON da.treatment_id = tr.id
+    WHERE da.therapist_id = ? AND da.fecha BETWEEN ? AND ?
+    ORDER BY da.fecha DESC
+  `;
+  db.all(sql, [req.session.therapistId, start || '2000-01-01', end || '2099-12-31'], (err, rows) => {
+    if (err) return res.status(500).json({ error: err.message });
+    const total = rows.reduce((s, r) => s + (r.monto || 0), 0);
+    res.json({ attentions: rows, total });
+  });
 });
 
 app.get('/api/reports/therapists-weekly', requireAuth, (req, res) => {
