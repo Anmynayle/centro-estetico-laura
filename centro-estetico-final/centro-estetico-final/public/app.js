@@ -54,20 +54,40 @@ function toggleLogin() {
 function showTherapistApp(data) {
   loginScreen.classList.add('hidden');
   appDiv.classList.remove('hidden');
-  // Limpiar toolbar y mostrar solo el formulario de atenciones
   document.querySelector('header .search-box').style.display = 'none';
   document.querySelector('.toolbar').innerHTML = `
     <h2>Registro de atenciones — ${data.name}</h2>
-    <button class="secondary" onclick="doLogout()">Salir</button>
+    <div>
+      <button class="secondary" onclick="showMyReport()">Ver mis registros</button>
+      <button class="secondary" onclick="doLogout()">Salir</button>
+    </div>
   `;
   showDailyFormForTherapist(data.id, data.name);
+}
+
+function showMyReport() {
+  const start = prompt('Desde (AAAA-MM-DD):', new Date(Date.now()-7*86400000).toISOString().slice(0,10));
+  const end = prompt('Hasta (AAAA-MM-DD):', new Date().toISOString().slice(0,10));
+  if (!start || !end) return;
+  fetch(`/api/reports/my-attentions?start=${start}&end=${end}`)
+    .then(r => r.json())
+    .then(data => {
+      formSection.innerHTML = `
+        <div class="toolbar"><h2>Mis registros (${start} a ${end})</h2><button onclick="showDailyFormForTherapist(${window.currentTherapistId||0}, '')">← Volver al formulario</button></div>
+        <table class="medidas-table">
+          <thead><tr><th>Fecha</th><th>Paciente</th><th>Tratamiento</th><th>Monto</th></tr></thead>
+          <tbody>${(data.attentions||[]).map(a => `<tr><td>${a.fecha}</td><td>${a.paciente||'-'}</td><td>${a.tratamiento||'-'}</td><td>$${a.monto||0}</td></tr>`).join('')}</tbody>
+        </table>
+        <p style="font-size:1.2rem;margin-top:1rem;"><strong>Total a cobrar: $${data.total || 0}</strong></p>
+      `;
+    });
 }
 
 async function showDailyFormForTherapist(therapistId, therapistName) {
   await loadTreatments();
   const patientsRes = await fetch('/api/patients');
   const patientsList = await patientsRes.json();
-  const treatmentOpts = treatments.map(t => `<option value="${t.id}" data-pago="${t.pago_masajista||0}">${t.nombre}</option>`).join('');
+  const treatmentOpts = treatments.filter(t => t.activo !== 0).map(t => `<option value="${t.id}" data-pago="${t.pago_masajista||0}">${t.nombre}</option>`).join('');
   const patientOpts = patientsList.map(p => `<option value="${p.id}">${p.nombre} ${p.apellido||''}</option>`).join('');
 
   formSection.innerHTML = `
@@ -523,17 +543,36 @@ function renderTreatments() {
   list.innerHTML = treatments.length === 0
     ? '<p style="color:#666;padding:1rem;">No hay tratamientos creados.</p>'
     : treatments.map(t => `
-      <div class="card" style="cursor:default;">
+      <div class="card" style="cursor:default; ${t.activo === 0 ? 'opacity:0.6;' : ''}">
         <div>
-          <strong>${t.nombre}</strong><br>
+          <strong>${t.nombre}</strong> ${t.activo === 0 ? '<span style="color:#c0392b">(Inactivo)</span>' : ''}
+          <br>
           <small>$${t.precio || 0} · ${t.sesiones || 0} sesiones · Ganancia $${t.ganancia_por_sesion || 0}/ses · Pago masajista $${t.pago_masajista || 0}/ses</small>
         </div>
         <div>
           <button class="small" onclick="showTreatmentForm(${t.id})">Editar</button>
+          <button class="small" onclick="toggleTreatment(${t.id})">${t.activo ? 'Inactivar' : 'Activar'}</button>
           <button class="small danger" onclick="deleteTreatment(${t.id})">Eliminar</button>
         </div>
       </div>
     `).join('');
+}
+
+async function toggleTreatment(id) {
+  const res = await fetch(`/api/treatments/${id}/toggle`, { method: 'POST' });
+  if (res.ok) {
+    await loadTreatments();
+    renderTreatments();
+  }
+}
+
+async function deleteTreatment(id) {
+  if (!confirm('¿Eliminar tratamiento?')) return;
+  const res = await fetch(`/api/treatments/${id}`, { method: 'DELETE' });
+  const data = await res.json();
+  if (!res.ok) return alert(data.error || 'No se puede eliminar');
+  await loadTreatments();
+  renderTreatments();
 }
 
 async function deleteTreatment(id) {
@@ -891,7 +930,7 @@ async function showDailyForm() {
 
   const therapistOpts = activeTherapists.map(t => `<option value="${t.id}">${t.nombre}</option>`).join('');
   const patientOpts = patientsList.map(p => `<option value="${p.id}">${p.nombre} ${p.apellido||''}</option>`).join('');
-  const treatmentOpts = treatments.map(t => `<option value="${t.id}" data-pago="${t.pago_masajista||0}">${t.nombre}</option>`).join('');
+  const treatmentOpts = treatments.filter(t => t.activo !== 0).map(t => `<option value="${t.id}" data-pago="${t.pago_masajista||0}">${t.nombre}</option>`).join('');
 
   formSection.innerHTML = `
     <div class="toolbar"><h2>Registro rápido de atenciones</h2><button onclick="hideModule()">← Volver</button></div>
