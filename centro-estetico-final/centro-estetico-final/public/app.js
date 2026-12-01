@@ -931,9 +931,11 @@ async function showDailyForm() {
 
 function updateMonto() {
   const sel = document.getElementById('treatment-select');
-  const opt = sel.selectedOptions[0];
-  const monto = opt ? parseFloat(opt.dataset.pago) || 0 : 0;
-  document.getElementById('monto-input').value = monto;
+  if (!sel) return;
+  const opt = sel.options[sel.selectedIndex];
+  const monto = opt ? parseFloat(opt.getAttribute('data-pago')) || 0 : 0;
+  const input = document.getElementById('monto-input');
+  if (input) input.value = monto;
 }
 
 async function saveAttention(e) {
