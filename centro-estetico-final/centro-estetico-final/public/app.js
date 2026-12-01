@@ -14,7 +14,9 @@ let products = [];
 async function checkAuth() {
   try {
     const res = await fetch('/api/me');
-    if ((await res.json()).loggedIn) showApp();
+    const data = await res.json();
+    if (data.role === 'admin') showApp();
+    else if (data.role === 'therapist') showTherapistApp(data);
   } catch (e) {}
 }
 
@@ -26,6 +28,77 @@ async function doLogin() {
   });
   if (res.ok) showApp();
   else document.getElementById('login-error').textContent = 'Contraseña incorrecta';
+}
+
+async function doTherapistLogin() {
+  const pin = document.getElementById('therapist-pin').value;
+  const res = await fetch('/api/login-therapist', {
+    method: 'POST', headers: {'Content-Type':'application/json'},
+    body: JSON.stringify({ pin })
+  });
+  if (res.ok) {
+    const data = await res.json();
+    showTherapistApp(data);
+  } else {
+    document.getElementById('login-error').textContent = 'PIN incorrecto';
+  }
+}
+
+function toggleLogin() {
+  const type = document.querySelector('input[name="login-type"]:checked').value;
+  document.getElementById('admin-login').classList.toggle('hidden', type !== 'admin');
+  document.getElementById('therapist-login').classList.toggle('hidden', type !== 'therapist');
+  document.getElementById('login-error').textContent = '';
+}
+
+function showTherapistApp(data) {
+  loginScreen.classList.add('hidden');
+  appDiv.classList.remove('hidden');
+  // Limpiar toolbar y mostrar solo el formulario de atenciones
+  document.querySelector('header .search-box').style.display = 'none';
+  document.querySelector('.toolbar').innerHTML = `
+    <h2>Registro de atenciones — ${data.name}</h2>
+    <button class="secondary" onclick="doLogout()">Salir</button>
+  `;
+  showDailyFormForTherapist(data.id, data.name);
+}
+
+async function showDailyFormForTherapist(therapistId, therapistName) {
+  await loadTreatments();
+  const patientsRes = await fetch('/api/patients');
+  const patientsList = await patientsRes.json();
+  const treatmentOpts = treatments.map(t => `<option value="${t.id}" data-ganancia="${t.ganancia_por_sesion||0}">${t.nombre}</option>`).join('');
+  const patientOpts = patientsList.map(p => `<option value="${p.id}">${p.nombre} ${p.apellido||''}</option>`).join('');
+
+  formSection.innerHTML = `
+    <form onsubmit="saveAttention(event)" class="form-section">
+      <input type="hidden" name="therapist_id" value="${therapistId}">
+      <div class="form-grid">
+        <div><label>Fecha *</label><input name="fecha" type="date" value="${new Date().toISOString().slice(0,10)}" required></div>
+        <div><label>Terapeuta</label><input value="${therapistName}" disabled></div>
+        <div><label>Paciente *</label>
+          <select name="patient_id" required>
+            <option value="">-- Elige --</option>
+            ${patientOpts}
+          </select>
+        </div>
+        <div><label>Servicio realizado *</label>
+          <select name="treatment_id" id="treatment-select" required onchange="updateMonto()">
+            <option value="">-- Elige --</option>
+            ${treatmentOpts}
+          </select>
+        </div>
+        <div><label>Monto a cancelar</label>
+          <input name="monto" id="monto-input" type="number" step="0.01" readonly>
+        </div>
+      </div>
+      <button type="submit" style="margin-top:1rem;">Registrar atención</button>
+    </form>
+    <p id="attention-msg" style="color:#2e7d32;margin-top:1rem;"></p>
+  `;
+  listSection.classList.add('hidden');
+  detailSection.classList.add('hidden');
+  formSection.classList.remove('hidden');
 }
 
 function showApp() {
@@ -722,6 +795,181 @@ async function savePatient(e, id) {
   }
 }
 
+// ========== TERAPEUTAS ==========
+let therapists = [];
+
+async function loadTherapists() {
+  therapists = await (await fetch('/api/therapists')).json();
+}
+
+function showTherapists() {
+  formSection.innerHTML = `
+    <div class="toolbar"><h2>Terapeutas</h2><button onclick="hideModule()">← Volver</button></div>
+    <div id="therapist-form-container"></div>
+    <button onclick="showTherapistForm()">+ Nueva terapeuta</button>
+    <div id="therapists-list" style="margin-top:1rem;"></div>
+  `;
+  listSection.classList.add('hidden');
+  detailSection.classList.add('hidden');
+  formSection.classList.remove('hidden');
+  loadTherapists().then(renderTherapists);
+}
+
+function renderTherapists() {
+  const list = document.getElementById('therapists-list');
+  if (!list) return;
+  list.innerHTML = therapists.map(t => `
+    <div class="card" style="cursor:default;">
+      <div><strong>${t.nombre}</strong> ${t.activo ? '<span style="color:#2e7d32">(Activa)</span>' : '<span style="color:#c0392b">(Inactiva)</span>'}</div>
+      <div>
+        <button class="small" onclick="toggleTherapist(${t.id}, ${t.activo ? 0 : 1})">${t.activo ? 'Desactivar' : 'Activar'}</button>
+        <button class="small danger" onclick="deleteTherapist(${t.id})">Eliminar</button>
+      </div>
+    </div>
+  `).join('') || '<p>Sin terapeutas</p>';
+}
+
+function showTherapistForm() {
+  document.getElementById('therapist-form-container').innerHTML = `
+    <div class="form-section">
+      <h3>Nueva terapeuta</h3>
+      <form onsubmit="saveTherapist(event)">
+        <label>Nombre</label>
+        <input name="nombre" required>
+        <label>PIN (para entrar)</label>
+        <input name="pin" value="1234" required>
+        <div style="margin-top:1rem;">
+          <button type="submit">Guardar</button>
+          <button type="button" class="secondary" onclick="document.getElementById('therapist-form-container').innerHTML=''">Cancelar</button>
+        </div>
+      </form>
+    </div>
+  `;
+}
+
+async function saveTherapist(e) {
+  e.preventDefault();
+  const data = Object.fromEntries(new FormData(e.target));
+  await fetch('/api/therapists', {
+    method: 'POST',
+    headers: {'Content-Type':'application/json'},
+    body: JSON.stringify(data)
+  });
+  await loadTherapists();
+  document.getElementById('therapist-form-container').innerHTML = '';
+  renderTherapists();
+}
+
+async function toggleTherapist(id, activo) {
+  const t = therapists.find(x => x.id === id);
+  await fetch(`/api/therapists/${id}`, {
+    method: 'PUT',
+    headers: {'Content-Type':'application/json'},
+    body: JSON.stringify({ nombre: t.nombre, activo })
+  });
+  await loadTherapists();
+  renderTherapists();
+}
+
+async function deleteTherapist(id) {
+  if (!confirm('¿Eliminar terapeuta?')) return;
+  await fetch(`/api/therapists/${id}`, {method:'DELETE'});
+  await loadTherapists();
+  renderTherapists();
+}
+
+// ========== REGISTRO DE ATENCIONES ==========
+async function showDailyForm() {
+  await Promise.all([loadTherapists(), loadTreatments(), loadPatients('')]);
+  const activeTherapists = therapists.filter(t => t.activo);
+  const patientsRes = await fetch('/api/patients');
+  const patientsList = await patientsRes.json();
+
+  const therapistOpts = activeTherapists.map(t => `<option value="${t.id}">${t.nombre}</option>`).join('');
+  const patientOpts = patientsList.map(p => `<option value="${p.id}">${p.nombre} ${p.apellido||''}</option>`).join('');
+  const treatmentOpts = treatments.map(t => `<option value="${t.id}" data-ganancia="${t.ganancia_por_sesion||0}">${t.nombre}</option>`).join('');
+
+  formSection.innerHTML = `
+    <div class="toolbar"><h2>Registro rápido de atenciones</h2><button onclick="hideModule()">← Volver</button></div>
+    <form onsubmit="saveAttention(event)" class="form-section">
+      <div class="form-grid">
+        <div><label>Fecha *</label><input name="fecha" type="date" value="${new Date().toISOString().slice(0,10)}" required></div>
+        <div><label>Terapeuta *</label>
+          <select name="therapist_id" required>
+            <option value="">-- Elige --</option>
+            ${therapistOpts}
+          </select>
+        </div>
+        <div><label>Paciente *</label>
+          <select name="patient_id" required>
+            <option value="">-- Elige --</option>
+            ${patientOpts}
+          </select>
+        </div>
+        <div><label>Servicio realizado *</label>
+          <select name="treatment_id" id="treatment-select" required onchange="updateMonto()">
+            <option value="">-- Elige --</option>
+            ${treatmentOpts}
+          </select>
+        </div>
+        <div><label>Monto a cancelar</label>
+          <input name="monto" id="monto-input" type="number" step="0.01" readonly>
+        </div>
+      </div>
+      <button type="submit" style="margin-top:1rem;">Registrar atención</button>
+    </form>
+    <p id="attention-msg" style="color:#2e7d32;margin-top:1rem;"></p>
+  `;
+  listSection.classList.add('hidden');
+  detailSection.classList.add('hidden');
+  formSection.classList.remove('hidden');
+}
+
+function updateMonto() {
+  const sel = document.getElementById('treatment-select');
+  const opt = sel.selectedOptions[0];
+  const monto = opt ? parseFloat(opt.dataset.ganancia) || 0 : 0;
+  document.getElementById('monto-input').value = monto;
+}
+
+async function saveAttention(e) {
+  e.preventDefault();
+  const data = Object.fromEntries(new FormData(e.target));
+  data.monto = parseFloat(data.monto) || 0;
+  const res = await fetch('/api/attentions', {
+    method: 'POST',
+    headers: {'Content-Type':'application/json'},
+    body: JSON.stringify(data)
+  });
+  if (res.ok) {
+    document.getElementById('attention-msg').textContent = 'Atención registrada correctamente';
+    e.target.reset();
+    document.getElementById('monto-input').value = '';
+  }
+}
+
+// ========== REPORTE PAGO MASAJISTAS ==========
+function showTherapistReport() {
+  const start = prompt('Fecha inicio (AAAA-MM-DD):', new Date(Date.now()-7*86400000).toISOString().slice(0,10));
+  const end = prompt('Fecha fin (AAAA-MM-DD):', new Date().toISOString().slice(0,10));
+  if (!start || !end) return;
+  fetch(`/api/reports/therapists-weekly?start=${start}&end=${end}`)
+    .then(r => r.json())
+    .then(data => {
+      formSection.innerHTML = `
+        <div class="toolbar"><h2>Pago a masajistas (${start} a ${end})</h2><button onclick="hideModule()">← Volver</button></div>
+        <table class="medidas-table">
+          <thead><tr><th>Terapeuta</th><th>Atenciones</th><th>Total a pagar</th></tr></thead>
+          <tbody>${data.map(r => `<tr><td>${r.terapeuta}</td><td>${r.cantidad}</td><td>$${r.total_a_pagar||0}</td></tr>`).join('')}</tbody>
+        </table>
+        <p><strong>Total general: $${data.reduce((s,r)=>s+(r.total_a_pagar||0),0).toFixed(0)}</strong></p>
+      `;
+      listSection.classList.add('hidden');
+      detailSection.classList.add('hidden');
+      formSection.classList.remove('hidden');
+    });
+}
+
 // Botones en toolbar
 document.addEventListener('DOMContentLoaded', () => {
   const toolbar = document.querySelector('.toolbar');
@@ -729,6 +977,9 @@ document.addEventListener('DOMContentLoaded', () => {
     const div = document.createElement('div');
     div.innerHTML = `
       <button class="secondary" onclick="showProducts()">Inventario</button>
+      <button class="secondary" onclick="showTherapists()">Terapeutas</button>
+      <button class="secondary" onclick="showDailyForm()">Registro atenciones</button>
+      <button class="secondary" onclick="showTherapistReport()">Pago masajistas</button>
       <button class="secondary" onclick="showWeeklyReport()">Resumen semanal</button>
     `;
     toolbar.appendChild(div);

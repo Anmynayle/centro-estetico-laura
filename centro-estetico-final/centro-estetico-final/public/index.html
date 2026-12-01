@@ -12,8 +12,18 @@
     <div class="login-box">
       <h1>Laura Nuñez</h1>
       <p>Centro Estético</p>
-      <input type="password" id="login-password" placeholder="Contraseña" />
-      <button onclick="doLogin()">Entrar</button>
+      <div style="margin-bottom:1rem;">
+        <label><input type="radio" name="login-type" value="admin" checked onchange="toggleLogin()"> Administradora</label>
+        <label style="margin-left:1rem;"><input type="radio" name="login-type" value="therapist" onchange="toggleLogin()"> Masajista</label>
+      </div>
+      <div id="admin-login">
+        <input type="password" id="login-password" placeholder="Contraseña" />
+        <button onclick="doLogin()">Entrar</button>
+      </div>
+      <div id="therapist-login" class="hidden">
+        <input type="password" id="therapist-pin" placeholder="PIN de masajista" />
+        <button onclick="doTherapistLogin()">Entrar</button>
+      </div>
       <p id="login-error" class="error"></p>
     </div>
   </div>
