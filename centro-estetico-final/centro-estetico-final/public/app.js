@@ -67,7 +67,7 @@ async function showDailyFormForTherapist(therapistId, therapistName) {
   await loadTreatments();
   const patientsRes = await fetch('/api/patients');
   const patientsList = await patientsRes.json();
-  const treatmentOpts = treatments.map(t => `<option value="${t.id}" data-ganancia="${t.ganancia_por_sesion||0}">${t.nombre}</option>`).join('');
+  const treatmentOpts = treatments.map(t => `<option value="${t.id}" data-pago="${t.pago_masajista||0}">${t.nombre}</option>`).join('');
   const patientOpts = patientsList.map(p => `<option value="${p.id}">${p.nombre} ${p.apellido||''}</option>`).join('');
 
   formSection.innerHTML = `
@@ -482,16 +482,18 @@ async function showTreatments() {
   renderTreatments();
 }
 
-function showTreatmentForm() {
+function showTreatmentForm(editId = null) {
+  const t = editId ? treatments.find(x => x.id === editId) : null;
   document.getElementById('treatment-form-container').innerHTML = `
     <div class="form-section">
-      <h3>Nuevo tratamiento</h3>
-      <form onsubmit="saveTreatment(event)">
+      <h3>${t ? 'Editar' : 'Nuevo'} tratamiento</h3>
+      <form onsubmit="saveTreatment(event, ${editId || 'null'})">
         <div class="form-grid">
-          <div><label>Nombre *</label><input name="nombre" required></div>
-          <div><label>Precio total</label><input name="precio" type="number" step="0.01" value="0"></div>
-          <div><label>Sesiones</label><input name="sesiones" type="number" value="10"></div>
-          <div><label>Ganancia por sesión</label><input name="ganancia_por_sesion" type="number" step="0.01" value="0"></div>
+          <div><label>Nombre *</label><input name="nombre" required value="${t?.nombre || ''}"></div>
+          <div><label>Precio total</label><input name="precio" type="number" step="0.01" value="${t?.precio || 0}"></div>
+          <div><label>Sesiones</label><input name="sesiones" type="number" value="${t?.sesiones || 10}"></div>
+          <div><label>Ganancia por sesión (resumen)</label><input name="ganancia_por_sesion" type="number" step="0.01" value="${t?.ganancia_por_sesion || 0}"></div>
+          <div><label>Pago a masajista por sesión</label><input name="pago_masajista" type="number" step="0.01" value="${t?.pago_masajista || 0}"></div>
         </div>
         <button type="submit">Guardar</button>
         <button type="button" class="secondary" onclick="document.getElementById('treatment-form-container').innerHTML=''">Cancelar</button>
@@ -500,11 +502,13 @@ function showTreatmentForm() {
   `;
 }
 
-async function saveTreatment(e) {
+async function saveTreatment(e, id) {
   e.preventDefault();
   const data = Object.fromEntries(new FormData(e.target));
-  await fetch('/api/treatments', {
-    method: 'POST',
+  const method = id ? 'PUT' : 'POST';
+  const url = id ? `/api/treatments/${id}` : '/api/treatments';
+  await fetch(url, {
+    method,
     headers: {'Content-Type':'application/json'},
     body: JSON.stringify(data)
   });
@@ -522,10 +526,10 @@ function renderTreatments() {
       <div class="card" style="cursor:default;">
         <div>
           <strong>${t.nombre}</strong><br>
-          <small>$${t.precio || 0} · ${t.sesiones || 0} sesiones · Ganancia $${t.ganancia_por_sesion || 0}/sesión</small>
-          ${t.descripcion ? '<br><small>' + t.descripcion + '</small>' : ''}
+          <small>$${t.precio || 0} · ${t.sesiones || 0} sesiones · Ganancia $${t.ganancia_por_sesion || 0}/ses · Pago masajista $${t.pago_masajista || 0}/ses</small>
         </div>
         <div>
+          <button class="small" onclick="showTreatmentForm(${t.id})">Editar</button>
           <button class="small danger" onclick="deleteTreatment(${t.id})">Eliminar</button>
         </div>
       </div>
@@ -887,7 +891,7 @@ async function showDailyForm() {
 
   const therapistOpts = activeTherapists.map(t => `<option value="${t.id}">${t.nombre}</option>`).join('');
   const patientOpts = patientsList.map(p => `<option value="${p.id}">${p.nombre} ${p.apellido||''}</option>`).join('');
-  const treatmentOpts = treatments.map(t => `<option value="${t.id}" data-ganancia="${t.ganancia_por_sesion||0}">${t.nombre}</option>`).join('');
+  const treatmentOpts = treatments.map(t => `<option value="${t.id}" data-pago="${t.pago_masajista||0}">${t.nombre}</option>`).join('');
 
   formSection.innerHTML = `
     <div class="toolbar"><h2>Registro rápido de atenciones</h2><button onclick="hideModule()">← Volver</button></div>
@@ -928,7 +932,7 @@ async function showDailyForm() {
 function updateMonto() {
   const sel = document.getElementById('treatment-select');
   const opt = sel.selectedOptions[0];
-  const monto = opt ? parseFloat(opt.dataset.ganancia) || 0 : 0;
+  const monto = opt ? parseFloat(opt.dataset.pago) || 0 : 0;
   document.getElementById('monto-input').value = monto;
 }
 
