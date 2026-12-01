@@ -57,7 +57,7 @@ function showTherapistApp(data) {
   document.querySelector('header .search-box').style.display = 'none';
   document.querySelector('.toolbar').innerHTML = `
     <h2>Registro de atenciones — ${data.name}</h2>
-    <div>
+    <div style="display:flex;gap:0.5rem;">
       <button class="secondary" onclick="showMyReport()">Ver mis registros</button>
       <button class="secondary" onclick="doLogout()">Salir</button>
     </div>
@@ -316,6 +316,10 @@ async function savePatientTreatment(e, patientId) {
 }
 
 async function deletePatientTreatment(id) {
+  if (!confirm('¿Quitar este tratamiento de la paciente?\n\nNota: si ya tiene sesiones registradas, se recomienda no quitarlo.')) return;
+  await fetch(`/api/patient-treatments/${id}`, {method:'DELETE'});
+  if (currentPatientId) showDetail(currentPatientId);
+}
   if (!confirm('¿Quitar tratamiento?')) return;
   await fetch(`/api/patient-treatments/${id}`, {method:'DELETE'});
   if (currentPatientId) showDetail(currentPatientId);
@@ -569,8 +573,11 @@ async function toggleTreatment(id) {
 async function deleteTreatment(id) {
   if (!confirm('¿Eliminar tratamiento?')) return;
   const res = await fetch(`/api/treatments/${id}`, { method: 'DELETE' });
-  const data = await res.json();
-  if (!res.ok) return alert(data.error || 'No se puede eliminar');
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    alert(data.error || 'No se puede eliminar este tratamiento porque ya está asignado a uno o más clientes.\nPuedes inactivarlo en su lugar.');
+    return;
+  }
   await loadTreatments();
   renderTreatments();
 }
