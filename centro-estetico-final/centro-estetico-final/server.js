@@ -248,7 +248,18 @@ app.put('/api/treatments/:id', requireAuth, (req, res) => {
 });
 
 app.delete('/api/treatments/:id', requireAuth, (req, res) => {
-  db.run(`DELETE FROM treatments WHERE id=?`, [req.params.id], err => res.json({ ok: true }));
+  db.get(`SELECT COUNT(*) as count FROM patient_treatments WHERE treatment_id = ?`, [req.params.id], (err, row) => {
+    if (err) return res.status(500).json({ error: err.message });
+    if (row && row.count > 0) {
+      return res.status(400).json({ 
+        error: 'No se puede eliminar: este tratamiento ya está asignado a uno o más clientes. Puedes inactivarlo.' 
+      });
+    }
+    db.run(`DELETE FROM treatments WHERE id=?`, [req.params.id], err2 => {
+      if (err2) return res.status(500).json({ error: err2.message });
+      res.json({ ok: true });
+    });
+  });
 });
 
 // ========== PACIENTES ==========
