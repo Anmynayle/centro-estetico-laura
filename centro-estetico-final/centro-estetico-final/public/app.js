@@ -57,13 +57,18 @@ function showTherapistApp(data) {
   loginScreen.classList.add('hidden');
   appDiv.classList.remove('hidden');
   document.querySelector('header .search-box').style.display = 'none';
-  document.querySelector('.toolbar').innerHTML = `
-    <h2>Hola ${data.name}</h2>
-    <div style="display:flex;gap:0.5rem;align-items:center;">
-      <button class="secondary" onclick="showMyReport()" style="background:#2e7d32;color:white;padding:0.5rem 1rem;">Ver mis registros y pagos</button>
-      <button class="secondary" onclick="doLogout()">Salir</button>
-    </div>
-  `;
+  
+  // Forzar el toolbar con el botón
+  const toolbar = document.querySelector('.toolbar');
+  if (toolbar) {
+    toolbar.innerHTML = `
+      <h2>Hola ${data.name}</h2>
+      <div style="display:flex;gap:0.5rem;">
+        <button class="secondary" onclick="showMyReport()" style="background:#2e7d32;color:white;font-weight:bold;">Ver mis registros de la semana</button>
+        <button class="secondary" onclick="doLogout()">Salir</button>
+      </div>
+    `;
+  }
   showDailyFormForTherapist(data.id, data.name);
 }
 
@@ -105,6 +110,9 @@ async function showDailyFormForTherapist(therapistId, therapistName) {
   const patientOpts = patientsList.map(p => `<option value="${p.id}">${p.nombre} ${p.apellido||''}</option>`).join('');
 
   formSection.innerHTML = `
+    <div style="margin-bottom:1rem;">
+      <button class="secondary" onclick="showMyReport()" style="background:#2e7d32;color:white;">Ver mis registros de esta semana</button>
+    </div>
     <form onsubmit="saveAttention(event)" class="form-section">
       <input type="hidden" name="therapist_id" value="${therapistId}">
       <div class="form-grid">
