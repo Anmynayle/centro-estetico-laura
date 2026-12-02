@@ -32,7 +32,6 @@ function requireAdmin(req, res, next) {
 }
 
 const fs = require('fs');
-const path = require('path');
 
 const dbPath = process.env.DATABASE_PATH || path.join(__dirname, 'database.db');
 const dbDir = path.dirname(dbPath);
