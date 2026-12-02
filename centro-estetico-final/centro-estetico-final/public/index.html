@@ -21,8 +21,9 @@
         <button onclick="doLogin()">Entrar</button>
       </div>
       <div id="therapist-login" class="hidden">
-        <input type="password" id="therapist-pin" placeholder="PIN de masajista" />
-        <button onclick="doTherapistLogin()">Entrar</button>
+        <input type="text" id="therapist-usuario" placeholder="Usuario" />
+        <input type="password" id="therapist-pin" placeholder="PIN" style="margin-top:0.5rem;" />
+        <button onclick="doTherapistLogin()" style="margin-top:0.5rem;">Entrar</button>
       </div>
       <p id="login-error" class="error"></p>
     </div>
