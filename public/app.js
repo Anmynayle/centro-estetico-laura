@@ -187,7 +187,7 @@ async function showDetail(id) {
   currentPatientId = id;
   const p = await (await fetch(`/api/patients/${id}`)).json();
 
-  const zonas = ['Busto','Cadera','Cintura','Brazo D','Brazo I','Abdomen','Muslo De','Muslo Iz','Pantorrilla De','Pantorrilla Iz'];
+  const zonas = ['Cintura','Abdomen','Cadera','Brazo D','Brazo I','Muslo De','Muslo Iz','Pantorrilla De','Pantorrilla Iz'];
   const medidasHtml = zonas.map(z => {
     const key = z.toLowerCase().replace(/ /g,'_');
     const m = p.medidas[key] || {};
@@ -688,7 +688,7 @@ async function editPatient(id) {
 }
 
 function renderForm(p = null) {
-  const zonas = ['Busto','Cadera','Cintura','Brazo D','Brazo I','Abdomen','Muslo De','Muslo Iz','Pantorrilla De','Pantorrilla Iz'];
+  const zonas = ['Cintura','Abdomen','Cadera','Brazo D','Brazo I','Muslo De','Muslo Iz','Pantorrilla De','Pantorrilla Iz'];
   const medidasRows = zonas.map(z => {
     const key = z.toLowerCase().replace(/ /g,'_');
     const m = p?.medidas?.[key] || {};
@@ -701,7 +701,8 @@ function renderForm(p = null) {
     ['circulacion','E. Circulación'],['presion','E. de Presión'],['drogas','Drogas'],
     ['pulmonares','E. Pulmonares'],['piel','Problemas de piel'],['biopolimeros','Biopolímeros'],
     ['digestivas','E. Digestivas'],['convulsiones','Convulsiones'],['hepatitis','Hepatitis'],
-    ['endocrinas','E. Endocrinas'],['marcapaso','Marcapaso']
+    ['endocrinas','E. Endocrinas'],['marcapaso','Marcapaso'],
+    ['quemadores','Quemadores'],['fuma','Fuma']
   ];
 
   formSection.innerHTML = `
@@ -788,13 +789,13 @@ async function savePatient(e, id) {
   }
 
   const medidas = {};
-  ['busto','cadera','cintura','brazo_d','brazo_i','abdomen','muslo_de','muslo_iz','pantorrilla_de','pantorrilla_iz'].forEach(key => {
+  ['cintura','abdomen','cadera','brazo_d','brazo_i','muslo_de','muslo_iz','pantorrilla_de','pantorrilla_iz'].forEach(key => {
     medidas[key] = { inicio: fd.get(`med_${key}_inicio`)||'', final: fd.get(`med_${key}_final`)||'' };
   });
   data.medidas = medidas;
   data.foto = currentPhotoBase64 || null;
 
-  ['cardiacas','hematologicas','tabaco','renales','neurologicas','alcohol','circulacion','presion','drogas','pulmonares','piel','biopolimeros','digestivas','convulsiones','hepatitis','endocrinas','marcapaso','operaciones','consentimiento'].forEach(k => {
+  ['cardiacas','hematologicas','tabaco','renales','neurologicas','alcohol','circulacion','presion','drogas','pulmonares','piel','biopolimeros','digestivas','convulsiones','hepatitis','endocrinas','marcapaso','quemadores','fuma','operaciones','consentimiento'].forEach(k => {
     if (data[k] === undefined) data[k] = false;
   });
 

@@ -95,6 +95,7 @@ db.serialize(() => {
     pulmonares INTEGER DEFAULT 0, piel INTEGER DEFAULT 0, biopolimeros INTEGER DEFAULT 0,
     digestivas INTEGER DEFAULT 0, convulsiones INTEGER DEFAULT 0, hepatitis INTEGER DEFAULT 0,
     endocrinas INTEGER DEFAULT 0, marcapaso INTEGER DEFAULT 0,
+    quemadores INTEGER DEFAULT 0, fuma INTEGER DEFAULT 0,
     medidas TEXT,
     diagnostico TEXT,
     consentimiento INTEGER DEFAULT 0,
@@ -102,6 +103,9 @@ db.serialize(() => {
     proxima_cita TEXT,
     created_at DATETIME DEFAULT CURRENT_TIMESTAMP
   )`);
+
+  db.run(`ALTER TABLE patients ADD COLUMN quemadores INTEGER DEFAULT 0`, () => {});
+  db.run(`ALTER TABLE patients ADD COLUMN fuma INTEGER DEFAULT 0`, () => {});
 
   // Múltiples tratamientos por paciente
   db.run(`CREATE TABLE IF NOT EXISTS patient_treatments (
@@ -344,15 +348,15 @@ app.post('/api/patients', requireAuth, (req, res) => {
   const medidas = JSON.stringify(p.medidas || {});
   const sql = `INSERT INTO patients (nombre, apellido, fecha, direccion, cedula, sexo, telefono, estatura, peso, tipo_sangre, edad, operaciones,
     cardiacas, hematologicas, tabaco, renales, neurologicas, alcohol, circulacion, presion, drogas, pulmonares, piel, biopolimeros,
-    digestivas, convulsiones, hepatitis, endocrinas, marcapaso, medidas, diagnostico, consentimiento, foto, proxima_cita)
-    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`;
+    digestivas, convulsiones, hepatitis, endocrinas, marcapaso, quemadores, fuma, medidas, diagnostico, consentimiento, foto, proxima_cita)
+    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`;
 
   const values = [
     p.nombre||'', p.apellido||'', p.fecha||'', p.direccion||'', p.cedula||'', p.sexo||'', p.telefono||'',
     p.estatura||'', p.peso||'', p.tipo_sangre||'', p.edad||null, p.operaciones?1:0,
     p.cardiacas?1:0, p.hematologicas?1:0, p.tabaco?1:0, p.renales?1:0, p.neurologicas?1:0, p.alcohol?1:0,
     p.circulacion?1:0, p.presion?1:0, p.drogas?1:0, p.pulmonares?1:0, p.piel?1:0, p.biopolimeros?1:0,
-    p.digestivas?1:0, p.convulsiones?1:0, p.hepatitis?1:0, p.endocrinas?1:0, p.marcapaso?1:0,
+    p.digestivas?1:0, p.convulsiones?1:0, p.hepatitis?1:0, p.endocrinas?1:0, p.marcapaso?1:0, p.quemadores?1:0, p.fuma?1:0,
     medidas, p.diagnostico||'', p.consentimiento?1:0, p.foto||null, p.proxima_cita||null
   ];
 
@@ -367,13 +371,13 @@ app.put('/api/patients/:id', requireAuth, (req, res) => {
   const medidas = JSON.stringify(p.medidas || {});
   const sql = `UPDATE patients SET nombre=?, apellido=?, fecha=?, direccion=?, cedula=?, sexo=?, telefono=?, estatura=?, peso=?, tipo_sangre=?, edad=?, operaciones=?,
     cardiacas=?, hematologicas=?, tabaco=?, renales=?, neurologicas=?, alcohol=?, circulacion=?, presion=?, drogas=?, pulmonares=?, piel=?, biopolimeros=?,
-    digestivas=?, convulsiones=?, hepatitis=?, endocrinas=?, marcapaso=?, medidas=?, diagnostico=?, consentimiento=?, foto=?, proxima_cita=? WHERE id=?`;
+    digestivas=?, convulsiones=?, hepatitis=?, endocrinas=?, marcapaso=?, quemadores=?, fuma=?, medidas=?, diagnostico=?, consentimiento=?, foto=?, proxima_cita=? WHERE id=?`;
 
   const values = [
     p.nombre, p.apellido, p.fecha, p.direccion, p.cedula, p.sexo, p.telefono, p.estatura, p.peso, p.tipo_sangre, p.edad, p.operaciones?1:0,
     p.cardiacas?1:0, p.hematologicas?1:0, p.tabaco?1:0, p.renales?1:0, p.neurologicas?1:0, p.alcohol?1:0,
     p.circulacion?1:0, p.presion?1:0, p.drogas?1:0, p.pulmonares?1:0, p.piel?1:0, p.biopolimeros?1:0,
-    p.digestivas?1:0, p.convulsiones?1:0, p.hepatitis?1:0, p.endocrinas?1:0, p.marcapaso?1:0,
+    p.digestivas?1:0, p.convulsiones?1:0, p.hepatitis?1:0, p.endocrinas?1:0, p.marcapaso?1:0, p.quemadores?1:0, p.fuma?1:0,
     medidas, p.diagnostico, p.consentimiento?1:0, p.foto||null, p.proxima_cita||null, req.params.id
   ];
 
