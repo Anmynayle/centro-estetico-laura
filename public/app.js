@@ -177,10 +177,7 @@ async function loadPatients(q = '') {
             </div>
           </div>
         </div>
-        <div style="display:flex;gap:0.5rem;align-items:center;">
-          <button class="small" onclick="event.stopPropagation(); editPatient(${p.id})">Editar</button>
-          <div class="badge">${p.sesiones_realizadas||0} ses.</div>
-        </div>
+        <div class="badge">${p.sesiones_realizadas||0} ses.</div>
       </div>
     `).join('');
 }
@@ -810,8 +807,7 @@ async function savePatient(e, id) {
     loadPatients();
     alert('Guardado correctamente');
   } else {
-    const err = await res.json().catch(() => ({}));
-    alert('Error al guardar: ' + (err.error || 'Revisa los datos'));
+    alert('Error al guardar');
   }
 }
 
