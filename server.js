@@ -99,6 +99,7 @@ db.serialize(() => {
     medidas TEXT,
     diagnostico TEXT,
     consentimiento INTEGER DEFAULT 0,
+    nombre_firma TEXT,
     foto TEXT,
     proxima_cita TEXT,
     created_at DATETIME DEFAULT CURRENT_TIMESTAMP
@@ -106,6 +107,7 @@ db.serialize(() => {
 
   db.run(`ALTER TABLE patients ADD COLUMN quemadores INTEGER DEFAULT 0`, () => {});
   db.run(`ALTER TABLE patients ADD COLUMN fuma INTEGER DEFAULT 0`, () => {});
+  db.run(`ALTER TABLE patients ADD COLUMN nombre_firma TEXT`, () => {});
 
   // Múltiples tratamientos por paciente
   db.run(`CREATE TABLE IF NOT EXISTS patient_treatments (
@@ -348,7 +350,7 @@ app.post('/api/patients', requireAuth, (req, res) => {
   const medidas = JSON.stringify(p.medidas || {});
   const sql = `INSERT INTO patients (nombre, apellido, fecha, direccion, cedula, sexo, telefono, estatura, peso, tipo_sangre, edad, operaciones,
     cardiacas, hematologicas, tabaco, renales, neurologicas, alcohol, circulacion, presion, drogas, pulmonares, piel, biopolimeros,
-    digestivas, convulsiones, hepatitis, endocrinas, marcapaso, quemadores, fuma, medidas, diagnostico, consentimiento, foto, proxima_cita)
+    digestivas, convulsiones, hepatitis, endocrinas, marcapaso, quemadores, fuma, medidas, diagnostico, consentimiento, nombre_firma, foto, proxima_cita)
     VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`;
 
   const values = [
@@ -357,7 +359,7 @@ app.post('/api/patients', requireAuth, (req, res) => {
     p.cardiacas?1:0, p.hematologicas?1:0, p.tabaco?1:0, p.renales?1:0, p.neurologicas?1:0, p.alcohol?1:0,
     p.circulacion?1:0, p.presion?1:0, p.drogas?1:0, p.pulmonares?1:0, p.piel?1:0, p.biopolimeros?1:0,
     p.digestivas?1:0, p.convulsiones?1:0, p.hepatitis?1:0, p.endocrinas?1:0, p.marcapaso?1:0, p.quemadores?1:0, p.fuma?1:0,
-    medidas, p.diagnostico||'', p.consentimiento?1:0, p.foto||null, p.proxima_cita||null
+    medidas, p.diagnostico||'', p.consentimiento?1:0, p.nombre_firma||'', p.foto||null, p.proxima_cita||null
   ];
 
   db.run(sql, values, function (err) {
@@ -371,14 +373,14 @@ app.put('/api/patients/:id', requireAuth, (req, res) => {
   const medidas = JSON.stringify(p.medidas || {});
   const sql = `UPDATE patients SET nombre=?, apellido=?, fecha=?, direccion=?, cedula=?, sexo=?, telefono=?, estatura=?, peso=?, tipo_sangre=?, edad=?, operaciones=?,
     cardiacas=?, hematologicas=?, tabaco=?, renales=?, neurologicas=?, alcohol=?, circulacion=?, presion=?, drogas=?, pulmonares=?, piel=?, biopolimeros=?,
-    digestivas=?, convulsiones=?, hepatitis=?, endocrinas=?, marcapaso=?, quemadores=?, fuma=?, medidas=?, diagnostico=?, consentimiento=?, foto=?, proxima_cita=? WHERE id=?`;
+    digestivas=?, convulsiones=?, hepatitis=?, endocrinas=?, marcapaso=?, quemadores=?, fuma=?, medidas=?, diagnostico=?, consentimiento=?, nombre_firma=?, foto=?, proxima_cita=? WHERE id=?`;
 
   const values = [
     p.nombre, p.apellido, p.fecha, p.direccion, p.cedula, p.sexo, p.telefono, p.estatura, p.peso, p.tipo_sangre, p.edad, p.operaciones?1:0,
     p.cardiacas?1:0, p.hematologicas?1:0, p.tabaco?1:0, p.renales?1:0, p.neurologicas?1:0, p.alcohol?1:0,
     p.circulacion?1:0, p.presion?1:0, p.drogas?1:0, p.pulmonares?1:0, p.piel?1:0, p.biopolimeros?1:0,
     p.digestivas?1:0, p.convulsiones?1:0, p.hepatitis?1:0, p.endocrinas?1:0, p.marcapaso?1:0, p.quemadores?1:0, p.fuma?1:0,
-    medidas, p.diagnostico, p.consentimiento?1:0, p.foto||null, p.proxima_cita||null, req.params.id
+    medidas, p.diagnostico, p.consentimiento?1:0, p.nombre_firma||'', p.foto||null, p.proxima_cita||null, req.params.id
   ];
 
   db.run(sql, values, err => {
@@ -617,6 +619,20 @@ app.get('/api/patients/:id/pdf', requireAuth, (req, res) => {
             });
             doc.moveDown();
 
+            // Consentimiento
+            doc.fontSize(12).font('Helvetica-Bold').text('CONSENTIMIENTO');
+            doc.moveDown(0.3);
+            doc.fontSize(8).font('Helvetica');
+            doc.text(`YO ${patient.nombre_firma || '______________________________'} certifico que se me ha explicado los cuidados que debo seguir al guía que la guía nutricional proporcionada, para garantizar el éxito del tratamiento, por ello y por que comprendo la información que se me han facilitado y por que he consultado las dudas que me han surgido entorno a este tratamiento DOY MI CONSENTIMIENTO para que se aplique el mismo, teniendo el conocimiento de dicho tratamiento puede generar hematomas y molestias por los primeros días.`, { align: 'justify' });
+            doc.moveDown(0.3);
+            doc.text('ENTIENDO QUE TODOS LOS PAGOS PARA EL TRATAMIENTO MENCIONADO NO SON REEMBOLSABLES.');
+            doc.text('CERTIFICO QUE HE LEÍDO Y ENTENDIDO PERFECTAMENTE EL CONTENIDO DE ESTA AUTORIZACIÓN.');
+            doc.moveDown(0.5);
+            doc.font('Helvetica-Oblique').text('“el valor del tiempo es el secreto mejor guardado de la gente EXITOSA”', { align: 'center' });
+            doc.moveDown();
+            doc.font('Helvetica').text('Firma: _______________________________', { align: 'center' });
+            doc.moveDown();
+
             // Clínicos
             doc.fontSize(12).font('Helvetica-Bold').text('DATOS CLÍNICOS');
             doc.moveDown(0.3);
@@ -730,6 +746,35 @@ app.get('/api/patients/:id/pdf', requireAuth, (req, res) => {
 
             doc.fontSize(8).fillColor('#666')
                .text(`Generado el ${new Date().toLocaleDateString('es-MX')}  ·  Laura Nuñez Centro Estético`, L, 780, { align: 'center', width: W });
+
+            // Tabla de firmas por sesión
+            doc.moveDown(1);
+            doc.fontSize(11).font('Helvetica-Bold').text('CONTROL DE SESIONES (Firma de la paciente)');
+            doc.moveDown(0.5);
+
+            const tableTop = doc.y;
+            const colWidth = 90;
+            const rowHeight = 40;
+
+            // Encabezados
+            doc.fontSize(8).font('Helvetica-Bold');
+            for (let i = 1; i <= 5; i++) {
+              doc.rect(L + (i-1)*colWidth, tableTop, colWidth, 18).stroke();
+              doc.text(`SESIÓN ${i}`, L + (i-1)*colWidth + 5, tableTop + 5, { width: colWidth - 10, align: 'center' });
+            }
+
+            // Filas de firma
+            doc.font('Helvetica').fontSize(7);
+            for (let row = 0; row < 2; row++) {
+              const y = tableTop + 18 + row * rowHeight;
+              for (let col = 0; col < 5; col++) {
+                const sesionNum = row * 5 + col + 1;
+                doc.rect(L + col*colWidth, y, colWidth, rowHeight).stroke();
+                doc.text(`Sesión ${sesionNum}`, L + col*colWidth + 5, y + 4, { width: colWidth - 10 });
+                doc.text('Fecha: ______', L + col*colWidth + 5, y + 14);
+                doc.text('Firma:', L + col*colWidth + 5, y + 26);
+              }
+            }
 
             doc.end();
           });
