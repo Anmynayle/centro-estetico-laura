@@ -582,10 +582,12 @@ function showProductForm() {
     <div class="form-section">
       <h3>Nuevo producto</h3>
       <form onsubmit="saveProduct(event)">
-        <input name="nombre" placeholder="Nombre" required>
-        <input name="precio_venta" type="number" step="0.01" placeholder="Precio" value="0">
-        <input name="cantidad" type="number" placeholder="Cantidad" value="0">
-        <button type="submit">Guardar</button>
+        <div class="form-grid">
+          <div><label>Nombre *</label><input name="nombre" required></div>
+          <div><label>Precio de venta</label><input name="precio_venta" type="number" step="0.01" value="0"></div>
+          <div><label>Cantidad inicial</label><input name="cantidad" type="number" value="0"></div>
+        </div>
+        <button type="submit">Guardar producto</button>
         <button type="button" class="secondary" onclick="document.getElementById('product-form-container').innerHTML=''">Cancelar</button>
       </form>
     </div>
@@ -618,13 +620,17 @@ function renderProducts() {
 }
 
 function showIncomeForm(id) {
+  const prod = products.find(p => p.id === id);
   document.getElementById('product-form-container').innerHTML = `
     <div class="form-section">
-      <h3>Ingreso de producto</h3>
+      <h3>Ingreso de ${prod?.nombre || 'producto'}</h3>
       <form onsubmit="saveIncome(event, ${id})">
-        <input name="cantidad" type="number" required placeholder="Cantidad">
-        <input name="fecha" type="date" value="${new Date().toISOString().slice(0,10)}">
-        <button type="submit">Registrar</button>
+        <div class="form-grid">
+          <div><label>Cantidad *</label><input name="cantidad" type="number" required min="1"></div>
+          <div><label>Fecha</label><input name="fecha" type="date" value="${new Date().toISOString().slice(0,10)}"></div>
+          <div style="grid-column:1/-1"><label>Notas</label><input name="notas"></div>
+        </div>
+        <button type="submit">Registrar ingreso</button>
         <button type="button" class="secondary" onclick="document.getElementById('product-form-container').innerHTML=''">Cancelar</button>
       </form>
     </div>
@@ -751,10 +757,25 @@ function renderForm(p = null) {
       </div>
 
       <div class="form-section">
-        <label>Diagnóstico</label><textarea name="diagnostico">${p?.diagnostico||''}</textarea>
-        <label class="checkbox-item" style="margin-top:1rem;">
-          <input type="checkbox" name="consentimiento" ${p?.consentimiento?'checked':''}> Consentimiento firmado
+        <h3>Consentimiento</h3>
+        <div style="background:#f8f9fa;padding:1rem;border-radius:8px;font-size:0.9rem;line-height:1.5;margin-bottom:1rem;">
+          <p><strong>YO ______________________________ certifico que se me ha explicado los cuidados que debo seguir al guía que la guía nutricional proporcionada, para garantizar el éxito del tratamiento, por ello y por que comprendo la información que se me han facilitado y por que he consultado las dudas que me han surgido entorno a este tratamiento DOY MI CONSENTIMIENTO para que se aplique el mismo, teniendo el conocimiento de dicho tratamiento puede generar hematomas y molestias por los primeros días.</strong></p>
+          <p>ENTIENDO QUE TODOS LOS PAGOS PARA EL TRATAMIENTO MENCIONADO NO SON REEMBOLSABLES.</p>
+          <p>CERTIFICO QUE HE LEÍDO Y ENTENDIDO PERFECTAMENTE EL CONTENIDO DE ESTA AUTORIZACIÓN.</p>
+          <ul>
+            <li>Las cancelaciones de citas se realizan por lo menos 24 hrs antes de la fecha pautada, en caso de no confirmar su cita y no asistir a la sesión, se tomará como realizada.</li>
+            <li>El tiempo máximo de espera es 20 minutos tomando en cuenta que dicho tiempo se le descontará de su sesión.</li>
+            <li>El tiempo de vigencia de los paquetes adquiridos es de 1 mes.</li>
+          </ul>
+          <p style="text-align:center;font-style:italic;">“el valor del tiempo es el secreto mejor guardado de la gente EXITOSA”</p>
+        </div>
+        <label class="checkbox-item">
+          <input type="checkbox" name="consentimiento" ${p?.consentimiento?'checked':''}> La paciente ha leído y acepta el consentimiento
         </label>
+        <div style="margin-top:1rem;">
+          <label>Nombre para la firma</label>
+          <input name="nombre_firma" value="${p?.nombre_firma||''}" placeholder="Nombre completo de la paciente">
+        </div>
       </div>
 
       <button type="submit" style="margin-top:1rem;">Guardar</button>
