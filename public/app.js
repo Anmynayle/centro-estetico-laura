@@ -743,13 +743,50 @@ function renderTherapists() {
   if (!list) return;
   list.innerHTML = therapists.map(t => `
     <div class="card" style="cursor:default;">
-      <div><strong>${t.nombre}</strong> ${t.activo ? '(Activa)' : '(Inactiva)'}</div>
+      <div><strong>${t.nombre}</strong> ${t.activo ? '(Activa)' : '(Inactiva)'} ${t.usuario ? `<br><small>Usuario: ${t.usuario}</small>` : ''}</div>
       <div>
+        <button class="small" onclick="editTherapist(${t.id})">Editar</button>
         <button class="small" onclick="toggleTherapist(${t.id}, ${t.activo ? 0 : 1})">${t.activo ? 'Desactivar' : 'Activar'}</button>
         <button class="small danger" onclick="deleteTherapist(${t.id})">Eliminar</button>
       </div>
     </div>
   `).join('') || '<p>Sin terapeutas</p>';
+}
+
+function editTherapist(id) {
+  const t = therapists.find(x => x.id === id);
+  if (!t) return;
+  document.getElementById('therapist-form-container').innerHTML = `
+    <div class="form-section">
+      <h3>Editar terapeuta</h3>
+      <form onsubmit="updateTherapist(event, ${id})">
+        <label>Nombre</label>
+        <input name="nombre" required value="${t.nombre || ''}">
+        <label>Usuario</label>
+        <input name="usuario" required value="${t.usuario || ''}">
+        <label>PIN</label>
+        <input name="pin" required value="${t.pin || ''}">
+        <div style="margin-top:1rem;">
+          <button type="submit">Guardar cambios</button>
+          <button type="button" class="secondary" onclick="document.getElementById('therapist-form-container').innerHTML=''">Cancelar</button>
+        </div>
+      </form>
+    </div>
+  `;
+}
+
+async function updateTherapist(e, id) {
+  e.preventDefault();
+  const data = Object.fromEntries(new FormData(e.target));
+  data.activo = therapists.find(t => t.id === id)?.activo ?? 1;
+  await fetch(`/api/therapists/${id}`, {
+    method: 'PUT',
+    headers: {'Content-Type':'application/json'},
+    body: JSON.stringify(data)
+  });
+  await loadTherapists();
+  document.getElementById('therapist-form-container').innerHTML = '';
+  renderTherapists();
 }
 
 function showTherapistForm() {
