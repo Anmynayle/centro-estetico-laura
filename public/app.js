@@ -119,10 +119,11 @@ async function showDailyFormForTherapist(therapistId, therapistName) {
         <div><label>Fecha *</label><input name="fecha" type="date" value="${new Date().toISOString().slice(0,10)}" required></div>
         <div><label>Terapeuta</label><input value="${therapistName}" disabled></div>
         <div><label>Paciente *</label>
-          <select name="patient_id" required>
+          <select name="patient_id" id="patient-select" required onchange="toggleOtroPaciente()">
             <option value="">-- Elige --</option>
             ${patientOpts}
           </select>
+          <input type="text" name="paciente_otro" id="paciente-otro" placeholder="Escribe el nombre" style="display:none;margin-top:0.5rem;">
         </div>
         <div><label>Servicio realizado *</label>
           <select name="treatment_id" id="treatment-select" required onchange="updateMonto()">
@@ -975,10 +976,31 @@ function updateMonto() {
   if (input) input.value = monto;
 }
 
+function toggleOtroPaciente() {
+  const sel = document.getElementById('patient-select');
+  const input = document.getElementById('paciente-otro');
+  if (!sel || !input) return;
+  if (sel.value === 'otro') {
+    input.style.display = 'block';
+    input.required = true;
+  } else {
+    input.style.display = 'none';
+    input.required = false;
+    input.value = '';
+  }
+}
+
 async function saveAttention(e) {
   e.preventDefault();
   const data = Object.fromEntries(new FormData(e.target));
   data.monto = parseFloat(data.monto) || 0;
+
+  // Si eligió "otro", guardar el nombre escrito en un campo extra
+  if (data.patient_id === 'otro') {
+    data.patient_id = null;
+    data.paciente_nombre = data.paciente_otro || 'Sin nombre';
+  }
+
   const res = await fetch('/api/attentions', {
     method: 'POST',
     headers: {'Content-Type':'application/json'},
@@ -987,6 +1009,10 @@ async function saveAttention(e) {
   if (res.ok) {
     document.getElementById('attention-msg').textContent = 'Atención registrada correctamente';
     e.target.reset();
+    const input = document.getElementById('paciente-otro');
+    if (input) input.style.display = 'none';
+    const monto = document.getElementById('monto-input');
+    if (monto) monto.value = '';
   }
 }
 

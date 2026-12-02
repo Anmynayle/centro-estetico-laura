@@ -159,8 +159,10 @@ db.serialize(() => {
     patient_id INTEGER,
     treatment_id INTEGER,
     monto REAL,
+    paciente_nombre TEXT,
     created_at DATETIME DEFAULT CURRENT_TIMESTAMP
   )`);
+  db.run(`ALTER TABLE daily_attentions ADD COLUMN paciente_nombre TEXT`, () => {});
 
   // Pagos
   db.run(`CREATE TABLE IF NOT EXISTS payments (
@@ -493,9 +495,9 @@ app.delete('/api/therapists/:id', requireAuth, (req, res) => {
 
 // ========== ATENCIONES DIARIAS ==========
 app.post('/api/attentions', requireAuth, (req, res) => {
-  const { fecha, therapist_id, patient_id, treatment_id, monto } = req.body;
-  db.run(`INSERT INTO daily_attentions (fecha, therapist_id, patient_id, treatment_id, monto) VALUES (?,?,?,?,?)`,
-    [fecha, therapist_id, patient_id, treatment_id, monto || 0],
+  const { fecha, therapist_id, patient_id, treatment_id, monto, paciente_nombre } = req.body;
+  db.run(`INSERT INTO daily_attentions (fecha, therapist_id, patient_id, treatment_id, monto, paciente_nombre) VALUES (?,?,?,?,?,?)`,
+    [fecha, therapist_id, patient_id || null, treatment_id, monto || 0, paciente_nombre || null],
     function (err) {
       if (err) return res.status(500).json({ error: err.message });
       res.json({ id: this.lastID });
@@ -506,7 +508,8 @@ app.get('/api/reports/my-attentions', requireAuth, (req, res) => {
   if (!req.session.therapistId) return res.status(403).json({ error: 'Solo masajistas' });
   const { start, end } = req.query;
   const sql = `
-    SELECT da.fecha, p.nombre || ' ' || COALESCE(p.apellido,'') as paciente, 
+    SELECT da.fecha, 
+           COALESCE(p.nombre || ' ' || COALESCE(p.apellido,''), da.paciente_nombre, 'Sin nombre') as paciente, 
            tr.nombre as tratamiento, da.monto
     FROM daily_attentions da
     LEFT JOIN patients p ON da.patient_id = p.id
