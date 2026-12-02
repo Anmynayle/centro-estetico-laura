@@ -10,6 +10,7 @@ let currentPatientId = null;
 let currentPhotoBase64 = null;
 let treatments = [];
 let products = [];
+let therapists = [];
 
 async function checkAuth() {
   try {
@@ -31,16 +32,17 @@ async function doLogin() {
 }
 
 async function doTherapistLogin() {
+  const usuario = document.getElementById('therapist-usuario').value;
   const pin = document.getElementById('therapist-pin').value;
   const res = await fetch('/api/login-therapist', {
     method: 'POST', headers: {'Content-Type':'application/json'},
-    body: JSON.stringify({ pin })
+    body: JSON.stringify({ usuario, pin })
   });
   if (res.ok) {
     const data = await res.json();
     showTherapistApp(data);
   } else {
-    document.getElementById('login-error').textContent = 'PIN incorrecto';
+    document.getElementById('login-error').textContent = 'Usuario o PIN incorrecto';
   }
 }
 
@@ -58,7 +60,7 @@ function showTherapistApp(data) {
   document.querySelector('.toolbar').innerHTML = `
     <h2>Hola ${data.name}</h2>
     <div style="display:flex;gap:0.5rem;align-items:center;">
-      <button class="secondary" onclick="showMyReport()" style="background:#2e7d32;color:white;">Ver mis registros y pagos</button>
+      <button class="secondary" onclick="showMyReport()" style="background:#2e7d32;color:white;padding:0.5rem 1rem;">Ver mis registros y pagos</button>
       <button class="secondary" onclick="doLogout()">Salir</button>
     </div>
   `;
@@ -66,19 +68,31 @@ function showTherapistApp(data) {
 }
 
 function showMyReport() {
-  const start = prompt('Desde (AAAA-MM-DD):', new Date(Date.now()-7*86400000).toISOString().slice(0,10));
-  const end = prompt('Hasta (AAAA-MM-DD):', new Date().toISOString().slice(0,10));
-  if (!start || !end) return;
+  // Calcular lunes y domingo de la semana actual
+  const today = new Date();
+  const day = today.getDay();
+  const diffToMonday = day === 0 ? -6 : 1 - day;
+  const monday = new Date(today);
+  monday.setDate(today.getDate() + diffToMonday);
+  const sunday = new Date(monday);
+  sunday.setDate(monday.getDate() + 6);
+
+  const start = monday.toISOString().slice(0,10);
+  const end = sunday.toISOString().slice(0,10);
+
   fetch(`/api/reports/my-attentions?start=${start}&end=${end}`)
     .then(r => r.json())
     .then(data => {
       formSection.innerHTML = `
-        <div class="toolbar"><h2>Mis registros (${start} a ${end})</h2><button onclick="showDailyFormForTherapist(${window.currentTherapistId||0}, '')">← Volver al formulario</button></div>
+        <div class="toolbar">
+          <h2>Mis registros de la semana<br><small>${start} al ${end}</small></h2>
+          <button onclick="showDailyFormForTherapist(0,'')">← Volver al formulario</button>
+        </div>
         <table class="medidas-table">
           <thead><tr><th>Fecha</th><th>Paciente</th><th>Tratamiento</th><th>Monto</th></tr></thead>
-          <tbody>${(data.attentions||[]).map(a => `<tr><td>${a.fecha}</td><td>${a.paciente||'-'}</td><td>${a.tratamiento||'-'}</td><td>$${a.monto||0}</td></tr>`).join('')}</tbody>
+          <tbody>${(data.attentions||[]).map(a => `<tr><td>${a.fecha}</td><td>${a.paciente||'-'}</td><td>${a.tratamiento||'-'}</td><td>$${a.monto||0}</td></tr>`).join('') || '<tr><td colspan="4">Sin registros esta semana</td></tr>'}</tbody>
         </table>
-        <p style="font-size:1.2rem;margin-top:1rem;"><strong>Total a cobrar: $${data.total || 0}</strong></p>
+        <p style="font-size:1.3rem;margin-top:1rem;"><strong>Total a cobrar esta semana: $${data.total || 0}</strong></p>
       `;
     });
 }
@@ -198,7 +212,7 @@ async function showDetail(id) {
       <h3>Tratamientos</h3>
       ${p.treatments.length===0?'<p>Sin tratamientos.</p>':p.treatments.map(t=>`
         <div class="session-row">
-          <span><strong>${t.nombre}</strong> — $${t.precio} (${t.sesiones} ses. · ganancia $${t.ganancia_por_sesion||0}/ses)</span>
+          <span><strong>${t.nombre}</strong> — $${t.precio} (${t.sesiones} ses.)</span>
           <button class="small danger" onclick="deletePatientTreatment(${t.id})">Quitar</button>
         </div>
       `).join('')}
@@ -209,19 +223,19 @@ async function showDetail(id) {
       <h3>Sesiones y Extras</h3>
       ${p.sessions.length===0?'<p>Sin sesiones.</p>':p.sessions.map(s=>`
         <div class="session-row">
-          <span>${s.es_extra?'<strong>EXTRA</strong> ':''}Sesión ${s.numero||''} — ${s.fecha} ${s.monto_extra?`($${s.monto_extra})`:''} ${s.notas?'('+s.notas+')':''}</span>
+          <span>${s.es_extra?'<strong>EXTRA</strong> ':''}Sesión ${s.numero||''} — ${s.fecha} ${s.monto_extra?`($${s.monto_extra})`:''}</span>
           <button class="small danger" onclick="deleteSession(${s.id})">Quitar</button>
         </div>
       `).join('')}
       <button style="margin-top:0.8rem;" onclick="addSession(event, ${p.id}, false)">+ Marcar sesión</button>
-      <button style="margin-top:0.5rem;" onclick="addSession(event, ${p.id}, true)">+ Agregar extra (sesión + monto)</button>
+      <button style="margin-top:0.5rem;" onclick="addSession(event, ${p.id}, true)">+ Agregar extra</button>
     </div>
 
     <div class="form-section">
       <h3>Productos</h3>
       ${p.products.length===0?'<p>Sin productos.</p>':p.products.map(pr=>`
         <div class="session-row">
-          <span>${pr.nombre} x${pr.cantidad} — $${(pr.cantidad*pr.precio_unitario).toFixed(0)} (${pr.fecha})</span>
+          <span>${pr.nombre} x${pr.cantidad} — $${(pr.cantidad*pr.precio_unitario).toFixed(0)}</span>
           <button class="small danger" onclick="deletePatientProduct(${pr.id})">Quitar</button>
         </div>
       `).join('')}
@@ -232,7 +246,7 @@ async function showDetail(id) {
       <h3>Pagos / Abonos</h3>
       ${p.payments.length===0?'<p>Sin pagos.</p>':p.payments.map(pay=>`
         <div class="session-row">
-          <span>${pay.fecha} — $${pay.monto} ${pay.notas?'('+pay.notas+')':''}</span>
+          <span>${pay.fecha} — $${pay.monto}</span>
           <button class="small danger" onclick="deletePayment(${pay.id})">Quitar</button>
         </div>
       `).join('')}
@@ -240,7 +254,7 @@ async function showDetail(id) {
     </div>
 
     <div class="form-section">
-      <h3>Medidas (Inicio / Final / Perdió)</h3>
+      <h3>Medidas</h3>
       <table class="medidas-table">
         <thead><tr><th>Zona</th><th>Inicio</th><th>Final</th><th>Perdió</th></tr></thead>
         <tbody>${medidasHtml}</tbody>
@@ -260,19 +274,16 @@ function hideDetail() {
 }
 
 async function addTreatmentToPatient(event, patientId) {
-  if (treatments.length === 0) return alert('Primero crea tratamientos en el módulo Tratamientos');
-  
+  if (treatments.length === 0) return alert('Primero crea tratamientos');
   const options = treatments.map(t => 
     `<option value="${t.id}" data-nombre="${t.nombre}" data-precio="${t.precio}" data-sesiones="${t.sesiones}" data-ganancia="${t.ganancia_por_sesion||0}">
-      ${t.nombre} — $${t.precio} (${t.sesiones} sesiones)
+      ${t.nombre} — $${t.precio}
     </option>`
   ).join('');
-
   const formHtml = `
     <div class="form-section" id="add-treatment-form" style="margin-top:1rem;">
       <h3>Agregar tratamiento</h3>
       <form onsubmit="savePatientTreatment(event, ${patientId})">
-        <label>Selecciona el tratamiento</label>
         <select name="treatment_select" required>
           <option value="">-- Elige --</option>
           ${options}
@@ -284,14 +295,7 @@ async function addTreatmentToPatient(event, patientId) {
       </form>
     </div>
   `;
-
-  // Insertar el formulario después del botón
-  const btn = event?.target || document.querySelector('button[onclick*="addTreatmentToPatient"]');
-  if (btn) {
-    btn.insertAdjacentHTML('afterend', formHtml);
-  } else {
-    detailSection.insertAdjacentHTML('beforeend', formHtml);
-  }
+  event.target.insertAdjacentHTML('afterend', formHtml);
 }
 
 async function savePatientTreatment(e, patientId) {
@@ -299,7 +303,6 @@ async function savePatientTreatment(e, patientId) {
   const select = e.target.querySelector('select');
   const opt = select.selectedOptions[0];
   if (!opt.value) return;
-
   await fetch(`/api/patients/${patientId}/treatments`, {
     method: 'POST',
     headers: {'Content-Type':'application/json'},
@@ -311,23 +314,18 @@ async function savePatientTreatment(e, patientId) {
       ganancia_por_sesion: parseFloat(opt.dataset.ganancia)
     })
   });
-
   showDetail(patientId);
 }
 
 async function deletePatientTreatment(id) {
-  if (!confirm('¿Quitar este tratamiento de la paciente?\n\nNota: si ya tiene sesiones registradas, se recomienda no quitarlo.')) return;
+  if (!confirm('¿Quitar este tratamiento de la paciente?')) return;
   await fetch(`/api/patient-treatments/${id}`, {method:'DELETE'});
   if (currentPatientId) showDetail(currentPatientId);
 }
 
 function addSession(event, patientId, isExtra) {
-  // Cargar tratamientos del paciente para el select
   fetch(`/api/patients/${patientId}`).then(r => r.json()).then(p => {
-    const treatOptions = (p.treatments || []).map(t => 
-      `<option value="${t.id}">${t.nombre}</option>`
-    ).join('');
-
+    const treatOptions = (p.treatments || []).map(t => `<option value="${t.id}">${t.nombre}</option>`).join('');
     const formHtml = `
       <div class="form-section" id="add-session-form" style="margin-top:1rem;">
         <h3>${isExtra ? 'Agregar extra' : 'Marcar sesión'}</h3>
@@ -336,15 +334,14 @@ function addSession(event, patientId, isExtra) {
             <div><label>Fecha</label><input name="fecha" type="date" value="${new Date().toISOString().slice(0,10)}" required></div>
             ${isExtra 
               ? '<div><label>Monto extra</label><input name="monto_extra" type="number" step="0.01" required></div>'
-              : '<div><label>Número de sesión</label><input name="numero" type="number" required></div>'
+              : '<div><label>Número</label><input name="numero" type="number" required></div>'
             }
-            <div><label>Tratamiento (opcional)</label>
+            <div><label>Tratamiento</label>
               <select name="patient_treatment_id">
-                <option value="">-- Sin especificar --</option>
+                <option value="">-- Opcional --</option>
                 ${treatOptions}
               </select>
             </div>
-            <div style="grid-column:1/-1"><label>Notas</label><input name="notas"></div>
           </div>
           <div style="margin-top:1rem;">
             <button type="submit">Guardar</button>
@@ -363,8 +360,6 @@ async function saveSession(e, patientId, isExtra) {
   data.es_extra = isExtra;
   data.monto_extra = parseFloat(data.monto_extra) || 0;
   data.numero = parseInt(data.numero) || 0;
-  data.patient_treatment_id = data.patient_treatment_id || null;
-
   await fetch(`/api/patients/${patientId}/sessions`, {
     method: 'POST',
     headers: {'Content-Type':'application/json'},
@@ -380,25 +375,19 @@ async function deleteSession(id) {
 }
 
 async function addProductToPatient(event, patientId) {
-  if (products.length === 0) return alert('No hay productos en inventario');
-
+  if (products.length === 0) return alert('No hay productos');
   const options = products.map(p => 
-    `<option value="${p.id}" data-nombre="${p.nombre}" data-precio="${p.precio_venta}" data-stock="${p.cantidad}">
-      ${p.nombre} (Stock: ${p.cantidad} · $${p.precio_venta})
-    </option>`
+    `<option value="${p.id}" data-precio="${p.precio_venta}" data-stock="${p.cantidad}">${p.nombre} ($${p.precio_venta})</option>`
   ).join('');
-
   const formHtml = `
     <div class="form-section" id="add-product-form" style="margin-top:1rem;">
       <h3>Agregar producto</h3>
       <form onsubmit="savePatientProduct(event, ${patientId})">
-        <label>Producto</label>
         <select name="product_select" required>
           <option value="">-- Elige --</option>
           ${options}
         </select>
-        <label style="margin-top:0.8rem;">Cantidad</label>
-        <input type="number" name="cantidad" value="1" min="1" required>
+        <input type="number" name="cantidad" value="1" min="1" required style="margin-top:0.5rem;">
         <div style="margin-top:1rem;">
           <button type="submit">Agregar</button>
           <button type="button" class="secondary" onclick="document.getElementById('add-product-form').remove()">Cancelar</button>
@@ -406,7 +395,6 @@ async function addProductToPatient(event, patientId) {
       </form>
     </div>
   `;
-
   event.target.insertAdjacentHTML('afterend', formHtml);
 }
 
@@ -416,11 +404,7 @@ async function savePatientProduct(e, patientId) {
   const select = form.querySelector('select');
   const opt = select.selectedOptions[0];
   const cantidad = parseInt(form.cantidad.value);
-
-  if (cantidad > parseInt(opt.dataset.stock)) {
-    return alert('No hay suficiente stock');
-  }
-
+  if (cantidad > parseInt(opt.dataset.stock)) return alert('No hay suficiente stock');
   await fetch(`/api/patients/${patientId}/products`, {
     method: 'POST',
     headers: {'Content-Type':'application/json'},
@@ -430,13 +414,12 @@ async function savePatientProduct(e, patientId) {
       precio_unitario: parseFloat(opt.dataset.precio)
     })
   });
-
   await loadProducts();
   showDetail(patientId);
 }
 
 async function deletePatientProduct(id) {
-  if (!confirm('¿Quitar producto? (se devolverá al inventario)')) return;
+  if (!confirm('¿Quitar producto?')) return;
   await fetch(`/api/patient-products/${id}`, {method:'DELETE'});
   await loadProducts();
   if (currentPatientId) showDetail(currentPatientId);
@@ -447,11 +430,8 @@ function addPayment(event, patientId) {
     <div class="form-section" id="add-payment-form" style="margin-top:1rem;">
       <h3>Registrar abono</h3>
       <form onsubmit="savePayment(event, ${patientId})">
-        <div class="form-grid">
-          <div><label>Monto *</label><input name="monto" type="number" step="0.01" required></div>
-          <div><label>Fecha</label><input name="fecha" type="date" value="${new Date().toISOString().slice(0,10)}" required></div>
-          <div style="grid-column:1/-1"><label>Notas</label><input name="notas"></div>
-        </div>
+        <input name="monto" type="number" step="0.01" placeholder="Monto" required>
+        <input name="fecha" type="date" value="${new Date().toISOString().slice(0,10)}" required>
         <div style="margin-top:1rem;">
           <button type="submit">Guardar</button>
           <button type="button" class="secondary" onclick="document.getElementById('add-payment-form').remove()">Cancelar</button>
@@ -487,7 +467,6 @@ async function deletePatient(id) {
 
 function downloadPDF(id) { window.open(`/api/patients/${id}/pdf`); }
 
-// ========== MÓDULOS ==========
 async function showTreatments() {
   await loadTreatments();
   formSection.innerHTML = `
@@ -510,10 +489,10 @@ function showTreatmentForm(editId = null) {
       <form onsubmit="saveTreatment(event, ${editId || 'null'})">
         <div class="form-grid">
           <div><label>Nombre *</label><input name="nombre" required value="${t?.nombre || ''}"></div>
-          <div><label>Precio total</label><input name="precio" type="number" step="0.01" value="${t?.precio || 0}"></div>
+          <div><label>Precio</label><input name="precio" type="number" step="0.01" value="${t?.precio || 0}"></div>
           <div><label>Sesiones</label><input name="sesiones" type="number" value="${t?.sesiones || 10}"></div>
-          <div><label>Ganancia por sesión (resumen)</label><input name="ganancia_por_sesion" type="number" step="0.01" value="${t?.ganancia_por_sesion || 0}"></div>
-          <div><label>Pago a masajista por sesión</label><input name="pago_masajista" type="number" step="0.01" value="${t?.pago_masajista || 0}"></div>
+          <div><label>Ganancia por sesión</label><input name="ganancia_por_sesion" type="number" step="0.01" value="${t?.ganancia_por_sesion || 0}"></div>
+          <div><label>Pago a masajista</label><input name="pago_masajista" type="number" step="0.01" value="${t?.pago_masajista || 0}"></div>
         </div>
         <button type="submit">Guardar</button>
         <button type="button" class="secondary" onclick="document.getElementById('treatment-form-container').innerHTML=''">Cancelar</button>
@@ -541,17 +520,16 @@ function renderTreatments() {
   const list = document.getElementById('treatments-list');
   if (!list) return;
   list.innerHTML = treatments.length === 0
-    ? '<p style="color:#666;padding:1rem;">No hay tratamientos creados.</p>'
+    ? '<p>No hay tratamientos.</p>'
     : treatments.map(t => `
-      <div class="card" style="cursor:default; ${t.activo === 0 ? 'opacity:0.6;' : ''}">
+      <div class="card" style="cursor:default;${t.activo===0?'opacity:0.6;':''}">
         <div>
-          <strong>${t.nombre}</strong> ${t.activo === 0 ? '<span style="color:#c0392b">(Inactivo)</span>' : ''}
-          <br>
-          <small>$${t.precio || 0} · ${t.sesiones || 0} sesiones · Ganancia $${t.ganancia_por_sesion || 0}/ses · Pago masajista $${t.pago_masajista || 0}/ses</small>
+          <strong>${t.nombre}</strong> ${t.activo===0?'(Inactivo)':''}
+          <br><small>$${t.precio||0} · ${t.sesiones||0} ses · Ganancia $${t.ganancia_por_sesion||0} · Pago masajista $${t.pago_masajista||0}</small>
         </div>
         <div>
           <button class="small" onclick="showTreatmentForm(${t.id})">Editar</button>
-          <button class="small" onclick="toggleTreatment(${t.id})">${t.activo ? 'Inactivar' : 'Activar'}</button>
+          <button class="small" onclick="toggleTreatment(${t.id})">${t.activo?'Inactivar':'Activar'}</button>
           <button class="small danger" onclick="deleteTreatment(${t.id})">Eliminar</button>
         </div>
       </div>
@@ -559,35 +537,27 @@ function renderTreatments() {
 }
 
 async function toggleTreatment(id) {
-  const res = await fetch(`/api/treatments/${id}/toggle`, { method: 'POST' });
-  if (res.ok) {
-    await loadTreatments();
-    renderTreatments();
-  }
+  await fetch(`/api/treatments/${id}/toggle`, { method: 'POST' });
+  await loadTreatments();
+  renderTreatments();
 }
 
 async function deleteTreatment(id) {
-  // Primero verificar en el frontend si está asignado
   const check = await fetch(`/api/treatments/${id}/check`);
   const info = await check.json();
   if (info.assigned > 0) {
-    alert('No se puede eliminar.\nEste tratamiento está asignado a ' + info.assigned + ' cliente(s).\nPuedes inactivarlo en su lugar.');
+    alert('No se puede eliminar.\nEstá asignado a ' + info.assigned + ' cliente(s).');
     return;
   }
-  if (!confirm('¿Eliminar tratamiento?')) return;
-  const res = await fetch(`/api/treatments/${id}`, { method: 'DELETE' });
-  if (!res.ok) {
-    const data = await res.json().catch(() => ({}));
-    alert(data.error || 'No se pudo eliminar');
-    return;
-  }
+  if (!confirm('¿Eliminar?')) return;
+  await fetch(`/api/treatments/${id}`, { method: 'DELETE' });
   await loadTreatments();
   renderTreatments();
 }
 
 function showProducts() {
   formSection.innerHTML = `
-    <div class="toolbar"><h2>Inventario de Productos</h2><button onclick="hideModule()">← Volver</button></div>
+    <div class="toolbar"><h2>Inventario</h2><button onclick="hideModule()">← Volver</button></div>
     <div id="product-form-container"></div>
     <button onclick="showProductForm()">+ Nuevo producto</button>
     <div id="products-list" style="margin-top:1rem;"></div>
@@ -603,12 +573,10 @@ function showProductForm() {
     <div class="form-section">
       <h3>Nuevo producto</h3>
       <form onsubmit="saveProduct(event)">
-        <div class="form-grid">
-          <div><label>Nombre *</label><input name="nombre" required></div>
-          <div><label>Precio de venta</label><input name="precio_venta" type="number" step="0.01" value="0"></div>
-          <div><label>Cantidad inicial</label><input name="cantidad" type="number" value="0"></div>
-        </div>
-        <button type="submit">Guardar producto</button>
+        <input name="nombre" placeholder="Nombre" required>
+        <input name="precio_venta" type="number" step="0.01" placeholder="Precio" value="0">
+        <input name="cantidad" type="number" placeholder="Cantidad" value="0">
+        <button type="submit">Guardar</button>
         <button type="button" class="secondary" onclick="document.getElementById('product-form-container').innerHTML=''">Cancelar</button>
       </form>
     </div>
@@ -631,7 +599,7 @@ async function saveProduct(e) {
 function renderProducts() {
   document.getElementById('products-list').innerHTML = products.map(p => `
     <div class="card" style="cursor:default;">
-      <div><strong>${p.nombre}</strong><br><small>Stock: ${p.cantidad} · Precio venta: $${p.precio_venta}</small></div>
+      <div><strong>${p.nombre}</strong><br><small>Stock: ${p.cantidad} · $${p.precio_venta}</small></div>
       <div>
         <button class="small" onclick="showIncomeForm(${p.id})">+ Ingreso</button>
         <button class="small danger" onclick="deleteProduct(${p.id})">Eliminar</button>
@@ -641,17 +609,13 @@ function renderProducts() {
 }
 
 function showIncomeForm(id) {
-  const prod = products.find(p => p.id === id);
   document.getElementById('product-form-container').innerHTML = `
     <div class="form-section">
-      <h3>Ingreso de ${prod?.nombre || 'producto'}</h3>
+      <h3>Ingreso de producto</h3>
       <form onsubmit="saveIncome(event, ${id})">
-        <div class="form-grid">
-          <div><label>Cantidad *</label><input name="cantidad" type="number" required min="1"></div>
-          <div><label>Fecha</label><input name="fecha" type="date" value="${new Date().toISOString().slice(0,10)}"></div>
-          <div style="grid-column:1/-1"><label>Notas</label><input name="notas"></div>
-        </div>
-        <button type="submit">Registrar ingreso</button>
+        <input name="cantidad" type="number" required placeholder="Cantidad">
+        <input name="fecha" type="date" value="${new Date().toISOString().slice(0,10)}">
+        <button type="submit">Registrar</button>
         <button type="button" class="secondary" onclick="document.getElementById('product-form-container').innerHTML=''">Cancelar</button>
       </form>
     </div>
@@ -672,26 +636,25 @@ async function saveIncome(e, id) {
 }
 
 async function deleteProduct(id) {
-  if (!confirm('¿Eliminar producto?')) return;
+  if (!confirm('¿Eliminar?')) return;
   await fetch(`/api/products/${id}`, {method:'DELETE'});
   await loadProducts();
   renderProducts();
 }
 
 function showWeeklyReport() {
-  const start = prompt('Fecha inicio (AAAA-MM-DD):', new Date(Date.now()-7*86400000).toISOString().slice(0,10));
-  const end = prompt('Fecha fin (AAAA-MM-DD):', new Date().toISOString().slice(0,10));
+  const start = prompt('Desde:', new Date(Date.now()-7*86400000).toISOString().slice(0,10));
+  const end = prompt('Hasta:', new Date().toISOString().slice(0,10));
   if (!start || !end) return;
   fetch(`/api/reports/weekly?start=${start}&end=${end}`)
     .then(r => r.json())
     .then(data => {
       formSection.innerHTML = `
-        <div class="toolbar"><h2>Resumen semanal (${start} a ${end})</h2><button onclick="hideModule()">← Volver</button></div>
+        <div class="toolbar"><h2>Resumen semanal</h2><button onclick="hideModule()">← Volver</button></div>
         <table class="medidas-table">
           <thead><tr><th>Tratamiento</th><th>Sesiones</th><th>Ganancia</th></tr></thead>
           <tbody>${data.map(r => `<tr><td>${r.tratamiento}</td><td>${r.cantidad_sesiones}</td><td>$${r.ganancia_total||0}</td></tr>`).join('')}</tbody>
         </table>
-        <p><strong>Total ganancia: $${data.reduce((s,r)=>s+(r.ganancia_total||0),0).toFixed(0)}</strong></p>
       `;
       listSection.classList.add('hidden');
       detailSection.classList.add('hidden');
@@ -704,8 +667,8 @@ function hideModule() {
   listSection.classList.remove('hidden');
 }
 
-// Formulario paciente (simplificado para medidas inicio/final)
 function showNewForm() { currentPhotoBase64 = null; renderForm(); listSection.classList.add('hidden'); formSection.classList.remove('hidden'); }
+
 async function editPatient(id) {
   const p = await (await fetch(`/api/patients/${id}`)).json();
   currentPhotoBase64 = p.foto;
@@ -716,143 +679,45 @@ async function editPatient(id) {
 }
 
 function renderForm(p = null) {
-  const zonas = ['Busto','Cadera','Cintura','Brazo D','Brazo I','Abdomen','Muslo De','Muslo Iz','Pantorrilla De','Pantorrilla Iz'];
-  const medidasRows = zonas.map(z => {
-    const key = z.toLowerCase().replace(/ /g,'_');
-    const m = p?.medidas?.[key] || {};
-    return `<tr><td>${z}</td><td><input name="med_${key}_inicio" value="${m.inicio||''}"></td><td><input name="med_${key}_final" value="${m.final||''}"></td></tr>`;
-  }).join('');
-
-  const clinicos = [
-    ['cardiacas','E. Cardiacas'],['hematologicas','E. Hematológicas'],['tabaco','Tabaco'],
-    ['renales','E. Renales'],['neurologicas','E. Neurológicas'],['alcohol','Alcohol'],
-    ['circulacion','E. Circulación'],['presion','E. de Presión'],['drogas','Drogas'],
-    ['pulmonares','E. Pulmonares'],['piel','Problemas de piel'],['biopolimeros','Biopolímeros'],
-    ['digestivas','E. Digestivas'],['convulsiones','Convulsiones'],['hepatitis','Hepatitis'],
-    ['endocrinas','E. Endocrinas'],['marcapaso','Marcapaso']
-  ];
-
   formSection.innerHTML = `
     <div class="toolbar"><h2>${p?'Editar':'Nueva'} paciente</h2><button class="secondary" onclick="cancelForm()">Cancelar</button></div>
     <form onsubmit="savePatient(event, ${p?p.id:'null'})">
       <div class="form-section">
-        <h3>Datos del paciente</h3>
         <div class="form-grid">
           <div><label>Nombre *</label><input name="nombre" required value="${p?.nombre||''}"></div>
           <div><label>Apellido</label><input name="apellido" value="${p?.apellido||''}"></div>
           <div><label>Teléfono</label><input name="telefono" value="${p?.telefono||''}"></div>
           <div><label>Cédula</label><input name="cedula" value="${p?.cedula||''}"></div>
-          <div><label>Sexo</label>
-            <select name="sexo">
-              <option value="">-</option>
-              <option value="F" ${p?.sexo==='F'?'selected':''}>Femenino</option>
-              <option value="M" ${p?.sexo==='M'?'selected':''}>Masculino</option>
-            </select>
-          </div>
-          <div><label>Edad</label><input name="edad" type="number" value="${p?.edad||''}"></div>
-          <div><label>Estatura</label><input name="estatura" value="${p?.estatura||''}"></div>
-          <div><label>Peso</label><input name="peso" value="${p?.peso||''}"></div>
-          <div><label>Tipo de sangre</label><input name="tipo_sangre" value="${p?.tipo_sangre||''}"></div>
-          <div><label>Operaciones</label>
-            <select name="operaciones">
-              <option value="0" ${!p?.operaciones?'selected':''}>No</option>
-              <option value="1" ${p?.operaciones?'selected':''}>Sí</option>
-            </select>
-          </div>
-          <div style="grid-column:1/-1"><label>Dirección</label><input name="direccion" value="${p?.direccion||''}"></div>
           <div><label>Próxima cita</label><input name="proxima_cita" type="date" value="${p?.proxima_cita||''}"></div>
-          <div><label>Foto</label><input type="file" accept="image/*" onchange="previewPhoto(event)"><img id="photo-preview" class="photo-preview ${currentPhotoBase64?'':'hidden'}" src="${currentPhotoBase64||''}"></div>
         </div>
       </div>
-
-      <div class="form-section">
-        <h3>Datos clínicos (marca los que apliquen)</h3>
-        <div class="checkbox-group">
-          ${clinicos.map(([k,l]) => `<label class="checkbox-item"><input type="checkbox" name="${k}" ${p&&p[k]?'checked':''}> ${l}</label>`).join('')}
-        </div>
-      </div>
-
-      <div class="form-section">
-        <h3>Medidas (Inicio / Final)</h3>
-        <table class="medidas-table"><thead><tr><th>Zona</th><th>Inicio</th><th>Final</th></tr></thead><tbody>${medidasRows}</tbody></table>
-      </div>
-
-      <div class="form-section">
-        <label>Diagnóstico</label><textarea name="diagnostico">${p?.diagnostico||''}</textarea>
-        <label class="checkbox-item" style="margin-top:1rem;">
-          <input type="checkbox" name="consentimiento" ${p?.consentimiento?'checked':''}> Consentimiento firmado
-        </label>
-      </div>
-
-      <button type="submit" style="margin-top:1rem;">Guardar</button>
+      <button type="submit">Guardar</button>
     </form>
   `;
-}
-
-function previewPhoto(e) {
-  const file = e.target.files[0];
-  if (!file) return;
-  const reader = new FileReader();
-  reader.onload = ev => {
-    currentPhotoBase64 = ev.target.result;
-    const img = document.getElementById('photo-preview');
-    img.src = currentPhotoBase64;
-    img.classList.remove('hidden');
-  };
-  reader.readAsDataURL(file);
 }
 
 function cancelForm() { formSection.classList.add('hidden'); listSection.classList.remove('hidden'); }
 
 async function savePatient(e, id) {
   e.preventDefault();
-  const form = e.target;
-  const fd = new FormData(form);
-  const data = {};
-
-  for (const [key, value] of fd.entries()) {
-    if (key.startsWith('med_')) continue;
-    data[key] = form.elements[key]?.type === 'checkbox' ? form.elements[key].checked : value;
-  }
-
-  const medidas = {};
-  ['busto','cadera','cintura','brazo_d','brazo_i','abdomen','muslo_de','muslo_iz','pantorrilla_de','pantorrilla_iz'].forEach(key => {
-    medidas[key] = { inicio: fd.get(`med_${key}_inicio`)||'', final: fd.get(`med_${key}_final`)||'' };
-  });
-  data.medidas = medidas;
+  const data = Object.fromEntries(new FormData(e.target));
   data.foto = currentPhotoBase64 || null;
-
-  // Asegurar checkboxes no marcados
-  ['cardiacas','hematologicas','tabaco','renales','neurologicas','alcohol','circulacion','presion','drogas','pulmonares','piel','biopolimeros','digestivas','convulsiones','hepatitis','endocrinas','marcapaso','operaciones','consentimiento'].forEach(k => {
-    if (data[k] === undefined) data[k] = false;
-  });
-
   const method = id ? 'PUT' : 'POST';
   const url = id ? `/api/patients/${id}` : '/api/patients';
   const res = await fetch(url, { method, headers:{'Content-Type':'application/json'}, body: JSON.stringify(data) });
   if (res.ok) {
     formSection.classList.add('hidden');
     listSection.classList.remove('hidden');
-    currentPhotoBase64 = null;
     loadPatients();
-    alert('Guardado correctamente');
-  } else {
-    alert('Error al guardar');
+    alert('Guardado');
   }
-}
-
-// ========== TERAPEUTAS ==========
-let therapists = [];
-
-async function loadTherapists() {
-  therapists = await (await fetch('/api/therapists')).json();
 }
 
 function showTherapists() {
   formSection.innerHTML = `
     <div class="toolbar"><h2>Terapeutas</h2><button onclick="hideModule()">← Volver</button></div>
     <div id="therapist-form-container"></div>
-    <button onclick="showTherapistForm()">+ Nueva terapeuta</button>
+    <button onclick="showTherapistForm()">+ Nueva</button>
     <div id="therapists-list" style="margin-top:1rem;"></div>
   `;
   listSection.classList.add('hidden');
@@ -861,12 +726,16 @@ function showTherapists() {
   loadTherapists().then(renderTherapists);
 }
 
+async function loadTherapists() {
+  therapists = await (await fetch('/api/therapists')).json();
+}
+
 function renderTherapists() {
   const list = document.getElementById('therapists-list');
   if (!list) return;
   list.innerHTML = therapists.map(t => `
     <div class="card" style="cursor:default;">
-      <div><strong>${t.nombre}</strong> ${t.activo ? '<span style="color:#2e7d32">(Activa)</span>' : '<span style="color:#c0392b">(Inactiva)</span>'}</div>
+      <div><strong>${t.nombre}</strong> ${t.activo ? '(Activa)' : '(Inactiva)'}</div>
       <div>
         <button class="small" onclick="toggleTherapist(${t.id}, ${t.activo ? 0 : 1})">${t.activo ? 'Desactivar' : 'Activar'}</button>
         <button class="small danger" onclick="deleteTherapist(${t.id})">Eliminar</button>
@@ -882,7 +751,9 @@ function showTherapistForm() {
       <form onsubmit="saveTherapist(event)">
         <label>Nombre</label>
         <input name="nombre" required>
-        <label>PIN (para entrar)</label>
+        <label>Usuario (para entrar)</label>
+        <input name="usuario" required>
+        <label>PIN</label>
         <input name="pin" value="1234" required>
         <div style="margin-top:1rem;">
           <button type="submit">Guardar</button>
@@ -911,60 +782,49 @@ async function toggleTherapist(id, activo) {
   await fetch(`/api/therapists/${id}`, {
     method: 'PUT',
     headers: {'Content-Type':'application/json'},
-    body: JSON.stringify({ nombre: t.nombre, activo })
+    body: JSON.stringify({ nombre: t.nombre, pin: t.pin, activo })
   });
   await loadTherapists();
   renderTherapists();
 }
 
 async function deleteTherapist(id) {
-  if (!confirm('¿Eliminar terapeuta?')) return;
+  if (!confirm('¿Eliminar?')) return;
   await fetch(`/api/therapists/${id}`, {method:'DELETE'});
   await loadTherapists();
   renderTherapists();
 }
 
-// ========== REGISTRO DE ATENCIONES ==========
 async function showDailyForm() {
-  await Promise.all([loadTherapists(), loadTreatments(), loadPatients('')]);
-  const activeTherapists = therapists.filter(t => t.activo);
+  await Promise.all([loadTherapists(), loadTreatments()]);
   const patientsRes = await fetch('/api/patients');
   const patientsList = await patientsRes.json();
-
+  const activeTherapists = therapists.filter(t => t.activo);
   const therapistOpts = activeTherapists.map(t => `<option value="${t.id}">${t.nombre}</option>`).join('');
   const patientOpts = patientsList.map(p => `<option value="${p.id}">${p.nombre} ${p.apellido||''}</option>`).join('');
   const treatmentOpts = treatments.filter(t => t.activo !== 0).map(t => `<option value="${t.id}" data-pago="${t.pago_masajista||0}">${t.nombre}</option>`).join('');
 
   formSection.innerHTML = `
-    <div class="toolbar"><h2>Registro rápido de atenciones</h2><button onclick="hideModule()">← Volver</button></div>
+    <div class="toolbar"><h2>Registro de atenciones</h2><button onclick="hideModule()">← Volver</button></div>
     <form onsubmit="saveAttention(event)" class="form-section">
       <div class="form-grid">
-        <div><label>Fecha *</label><input name="fecha" type="date" value="${new Date().toISOString().slice(0,10)}" required></div>
-        <div><label>Terapeuta *</label>
-          <select name="therapist_id" required>
-            <option value="">-- Elige --</option>
-            ${therapistOpts}
-          </select>
+        <div><label>Fecha</label><input name="fecha" type="date" value="${new Date().toISOString().slice(0,10)}" required></div>
+        <div><label>Terapeuta</label>
+          <select name="therapist_id" required><option value="">-- Elige --</option>${therapistOpts}</select>
         </div>
-        <div><label>Paciente *</label>
-          <select name="patient_id" required>
-            <option value="">-- Elige --</option>
-            ${patientOpts}
-          </select>
+        <div><label>Paciente</label>
+          <select name="patient_id" required><option value="">-- Elige --</option>${patientOpts}</select>
         </div>
-        <div><label>Servicio realizado *</label>
+        <div><label>Servicio</label>
           <select name="treatment_id" id="treatment-select" required onchange="updateMonto()">
-            <option value="">-- Elige --</option>
-            ${treatmentOpts}
+            <option value="">-- Elige --</option>${treatmentOpts}
           </select>
         </div>
-        <div><label>Monto a cancelar</label>
-          <input name="monto" id="monto-input" type="number" step="0.01" readonly>
-        </div>
+        <div><label>Monto</label><input name="monto" id="monto-input" type="number" step="0.01" readonly></div>
       </div>
-      <button type="submit" style="margin-top:1rem;">Registrar atención</button>
+      <button type="submit">Registrar</button>
     </form>
-    <p id="attention-msg" style="color:#2e7d32;margin-top:1rem;"></p>
+    <p id="attention-msg" style="color:#2e7d32;"></p>
   `;
   listSection.classList.add('hidden');
   detailSection.classList.add('hidden');
@@ -992,25 +852,22 @@ async function saveAttention(e) {
   if (res.ok) {
     document.getElementById('attention-msg').textContent = 'Atención registrada correctamente';
     e.target.reset();
-    document.getElementById('monto-input').value = '';
   }
 }
 
-// ========== REPORTE PAGO MASAJISTAS ==========
 function showTherapistReport() {
-  const start = prompt('Fecha inicio (AAAA-MM-DD):', new Date(Date.now()-7*86400000).toISOString().slice(0,10));
-  const end = prompt('Fecha fin (AAAA-MM-DD):', new Date().toISOString().slice(0,10));
+  const start = prompt('Desde:', new Date(Date.now()-7*86400000).toISOString().slice(0,10));
+  const end = prompt('Hasta:', new Date().toISOString().slice(0,10));
   if (!start || !end) return;
   fetch(`/api/reports/therapists-weekly?start=${start}&end=${end}`)
     .then(r => r.json())
     .then(data => {
       formSection.innerHTML = `
-        <div class="toolbar"><h2>Pago a masajistas (${start} a ${end})</h2><button onclick="hideModule()">← Volver</button></div>
+        <div class="toolbar"><h2>Pago a masajistas</h2><button onclick="hideModule()">← Volver</button></div>
         <table class="medidas-table">
-          <thead><tr><th>Terapeuta</th><th>Atenciones</th><th>Total a pagar</th></tr></thead>
+          <thead><tr><th>Terapeuta</th><th>Atenciones</th><th>Total</th></tr></thead>
           <tbody>${data.map(r => `<tr><td>${r.terapeuta}</td><td>${r.cantidad}</td><td>$${r.total_a_pagar||0}</td></tr>`).join('')}</tbody>
         </table>
-        <p><strong>Total general: $${data.reduce((s,r)=>s+(r.total_a_pagar||0),0).toFixed(0)}</strong></p>
       `;
       listSection.classList.add('hidden');
       detailSection.classList.add('hidden');
@@ -1018,10 +875,9 @@ function showTherapistReport() {
     });
 }
 
-// Botones en toolbar
 document.addEventListener('DOMContentLoaded', () => {
   const toolbar = document.querySelector('.toolbar');
-  if (toolbar) {
+  if (toolbar && !document.querySelector('.toolbar button[onclick*="showProducts"]')) {
     const div = document.createElement('div');
     div.innerHTML = `
       <button class="secondary" onclick="showProducts()">Inventario</button>
