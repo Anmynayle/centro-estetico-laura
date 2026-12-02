@@ -107,7 +107,7 @@ async function showDailyFormForTherapist(therapistId, therapistName) {
   const patientsRes = await fetch('/api/patients');
   const patientsList = await patientsRes.json();
   const treatmentOpts = treatments.filter(t => t.activo !== 0).map(t => `<option value="${t.id}" data-pago="${t.pago_masajista||0}">${t.nombre}</option>`).join('');
-  const patientOpts = patientsList.map(p => `<option value="${p.id}">${p.nombre} ${p.apellido||''}</option>`).join('');
+  const patientOpts = patientsList.map(p => `<option value="${p.id}">${p.nombre} ${p.apellido||''}</option>`).join('') + '<option value="otro">Otro (escribir nombre)</option>';
 
   formSection.innerHTML = `
     <div style="margin-bottom:1rem;">
@@ -937,7 +937,7 @@ async function showDailyForm() {
   const patientsList = await patientsRes.json();
   const activeTherapists = therapists.filter(t => t.activo);
   const therapistOpts = activeTherapists.map(t => `<option value="${t.id}">${t.nombre}</option>`).join('');
-  const patientOpts = patientsList.map(p => `<option value="${p.id}">${p.nombre} ${p.apellido||''}</option>`).join('');
+  const patientOpts = patientsList.map(p => `<option value="${p.id}">${p.nombre} ${p.apellido||''}</option>`).join('') + '<option value="otro">Otro (escribir nombre)</option>';
   const treatmentOpts = treatments.filter(t => t.activo !== 0).map(t => `<option value="${t.id}" data-pago="${t.pago_masajista||0}">${t.nombre}</option>`).join('');
 
   formSection.innerHTML = `
