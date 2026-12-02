@@ -138,9 +138,12 @@ db.serialize(() => {
   db.run(`CREATE TABLE IF NOT EXISTS therapists (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     nombre TEXT NOT NULL,
+    usuario TEXT UNIQUE,
     pin TEXT,
     activo INTEGER DEFAULT 1
   )`);
+
+  db.run(`ALTER TABLE therapists ADD COLUMN usuario TEXT`, () => {});
 
   // Atenciones diarias
   db.run(`CREATE TABLE IF NOT EXISTS daily_attentions (
@@ -173,12 +176,12 @@ app.post('/api/login', (req, res) => {
 });
 app.post('/api/logout', (req, res) => { req.session.destroy(); res.json({ ok: true }); });
 app.post('/api/login-therapist', (req, res) => {
-  const { pin } = req.body;
-  db.get(`SELECT * FROM therapists WHERE pin = ? AND activo = 1`, [pin], (err, therapist) => {
-    if (err || !therapist) return res.status(401).json({ error: 'PIN incorrecto' });
+  const { usuario, pin } = req.body;
+  db.get(`SELECT * FROM therapists WHERE usuario = ? AND pin = ? AND activo = 1`, [usuario, pin], (err, therapist) => {
+    if (err || !therapist) return res.status(401).json({ error: 'Usuario o PIN incorrecto' });
     req.session.therapistId = therapist.id;
     req.session.therapistName = therapist.nombre;
-    req.session.loggedIn = false; // no es admin
+    req.session.loggedIn = false;
     res.json({ ok: true, name: therapist.nombre, id: therapist.id });
   });
 });
@@ -462,9 +465,9 @@ app.get('/api/therapists', requireAuth, (req, res) => {
 });
 
 app.post('/api/therapists', requireAuth, (req, res) => {
-  const { nombre, pin, activo } = req.body;
-  db.run(`INSERT INTO therapists (nombre, pin, activo) VALUES (?,?,?)`,
-    [nombre, pin || '1234', activo !== undefined ? activo : 1],
+  const { nombre, usuario, pin, activo } = req.body;
+  db.run(`INSERT INTO therapists (nombre, usuario, pin, activo) VALUES (?,?,?,?)`,
+    [nombre, usuario || '', pin || '1234', activo !== undefined ? activo : 1],
     function (err) {
       if (err) return res.status(500).json({ error: err.message });
       res.json({ id: this.lastID });
@@ -472,9 +475,9 @@ app.post('/api/therapists', requireAuth, (req, res) => {
 });
 
 app.put('/api/therapists/:id', requireAuth, (req, res) => {
-  const { nombre, pin, activo } = req.body;
-  db.run(`UPDATE therapists SET nombre=?, pin=?, activo=? WHERE id=?`,
-    [nombre, pin, activo, req.params.id],
+  const { nombre, usuario, pin, activo } = req.body;
+  db.run(`UPDATE therapists SET nombre=?, usuario=?, pin=?, activo=? WHERE id=?`,
+    [nombre, usuario, pin, activo, req.params.id],
     err => res.json({ ok: true }));
 });
 
