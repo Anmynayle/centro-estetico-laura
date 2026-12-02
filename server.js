@@ -351,7 +351,7 @@ app.post('/api/patients', requireAuth, (req, res) => {
   const sql = `INSERT INTO patients (nombre, apellido, fecha, direccion, cedula, sexo, telefono, estatura, peso, tipo_sangre, edad, operaciones,
     cardiacas, hematologicas, tabaco, renales, neurologicas, alcohol, circulacion, presion, drogas, pulmonares, piel, biopolimeros,
     digestivas, convulsiones, hepatitis, endocrinas, marcapaso, quemadores, fuma, medidas, diagnostico, consentimiento, nombre_firma, foto, proxima_cita)
-    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`;
+    VALUES (${Array(37).fill('?').join(',')})`;
 
   const values = [
     p.nombre||'', p.apellido||'', p.fecha||'', p.direccion||'', p.cedula||'', p.sexo||'', p.telefono||'',
