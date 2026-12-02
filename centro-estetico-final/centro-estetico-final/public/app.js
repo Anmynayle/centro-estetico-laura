@@ -864,22 +864,53 @@ async function saveAttention(e) {
 }
 
 function showTherapistReport() {
-  const start = prompt('Desde:', new Date(Date.now()-7*86400000).toISOString().slice(0,10));
-  const end = prompt('Hasta:', new Date().toISOString().slice(0,10));
-  if (!start || !end) return;
+  formSection.innerHTML = `
+    <div class="toolbar">
+      <h2>Pago a masajistas</h2>
+      <button onclick="hideModule()">← Volver</button>
+    </div>
+    <div class="form-section" style="max-width:500px;">
+      <div class="form-grid">
+        <div>
+          <label>Fecha inicio</label>
+          <input type="date" id="report-start" value="${new Date(Date.now()-7*86400000).toISOString().slice(0,10)}">
+        </div>
+        <div>
+          <label>Fecha fin</label>
+          <input type="date" id="report-end" value="${new Date().toISOString().slice(0,10)}">
+        </div>
+      </div>
+      <button style="margin-top:1rem;" onclick="loadTherapistReport()">Consultar</button>
+    </div>
+    <div id="therapist-report-content" style="margin-top:1.5rem;"></div>
+  `;
+  listSection.classList.add('hidden');
+  detailSection.classList.add('hidden');
+  formSection.classList.remove('hidden');
+}
+
+function loadTherapistReport() {
+  const start = document.getElementById('report-start').value;
+  const end = document.getElementById('report-end').value;
+  if (!start || !end) return alert('Selecciona ambas fechas');
+
   fetch(`/api/reports/therapists-weekly?start=${start}&end=${end}`)
     .then(r => r.json())
     .then(data => {
-      formSection.innerHTML = `
-        <div class="toolbar"><h2>Pago a masajistas</h2><button onclick="hideModule()">← Volver</button></div>
+      const total = data.reduce((s, r) => s + (r.total_a_pagar || 0), 0);
+      document.getElementById('therapist-report-content').innerHTML = `
+        <h3>Resultado del ${start} al ${end}</h3>
         <table class="medidas-table">
-          <thead><tr><th>Terapeuta</th><th>Atenciones</th><th>Total</th></tr></thead>
-          <tbody>${data.map(r => `<tr><td>${r.terapeuta}</td><td>${r.cantidad}</td><td>$${r.total_a_pagar||0}</td></tr>`).join('')}</tbody>
+          <thead><tr><th>Terapeuta</th><th>Atenciones</th><th>Total a pagar</th></tr></thead>
+          <tbody>
+            ${data.length === 0 
+              ? '<tr><td colspan="3">Sin atenciones en este rango</td></tr>'
+              : data.map(r => `<tr><td>${r.terapeuta}</td><td>${r.cantidad}</td><td>$${Number(r.total_a_pagar||0).toFixed(0)}</td></tr>`).join('')
+            }
+          </tbody>
         </table>
+        <p style="font-size:1.2rem;margin-top:1rem;"><strong>Total general: $${total.toFixed(0)}</strong></p>
       `;
-      listSection.classList.add('hidden');
-      detailSection.classList.add('hidden');
-      formSection.classList.remove('hidden');
     });
 }
 
