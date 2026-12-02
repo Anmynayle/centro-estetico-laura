@@ -687,37 +687,127 @@ async function editPatient(id) {
 }
 
 function renderForm(p = null) {
+  const zonas = ['Busto','Cadera','Cintura','Brazo D','Brazo I','Abdomen','Muslo De','Muslo Iz','Pantorrilla De','Pantorrilla Iz'];
+  const medidasRows = zonas.map(z => {
+    const key = z.toLowerCase().replace(/ /g,'_');
+    const m = p?.medidas?.[key] || {};
+    return `<tr><td>${z}</td><td><input name="med_${key}_inicio" value="${m.inicio||''}"></td><td><input name="med_${key}_final" value="${m.final||''}"></td></tr>`;
+  }).join('');
+
+  const clinicos = [
+    ['cardiacas','E. Cardiacas'],['hematologicas','E. Hematológicas'],['tabaco','Tabaco'],
+    ['renales','E. Renales'],['neurologicas','E. Neurológicas'],['alcohol','Alcohol'],
+    ['circulacion','E. Circulación'],['presion','E. de Presión'],['drogas','Drogas'],
+    ['pulmonares','E. Pulmonares'],['piel','Problemas de piel'],['biopolimeros','Biopolímeros'],
+    ['digestivas','E. Digestivas'],['convulsiones','Convulsiones'],['hepatitis','Hepatitis'],
+    ['endocrinas','E. Endocrinas'],['marcapaso','Marcapaso']
+  ];
+
   formSection.innerHTML = `
     <div class="toolbar"><h2>${p?'Editar':'Nueva'} paciente</h2><button class="secondary" onclick="cancelForm()">Cancelar</button></div>
     <form onsubmit="savePatient(event, ${p?p.id:'null'})">
       <div class="form-section">
+        <h3>Datos del paciente</h3>
         <div class="form-grid">
           <div><label>Nombre *</label><input name="nombre" required value="${p?.nombre||''}"></div>
           <div><label>Apellido</label><input name="apellido" value="${p?.apellido||''}"></div>
           <div><label>Teléfono</label><input name="telefono" value="${p?.telefono||''}"></div>
           <div><label>Cédula</label><input name="cedula" value="${p?.cedula||''}"></div>
+          <div><label>Sexo</label>
+            <select name="sexo">
+              <option value="">-</option>
+              <option value="F" ${p?.sexo==='F'?'selected':''}>Femenino</option>
+              <option value="M" ${p?.sexo==='M'?'selected':''}>Masculino</option>
+            </select>
+          </div>
+          <div><label>Edad</label><input name="edad" type="number" value="${p?.edad||''}"></div>
+          <div><label>Estatura</label><input name="estatura" value="${p?.estatura||''}"></div>
+          <div><label>Peso</label><input name="peso" value="${p?.peso||''}"></div>
+          <div><label>Tipo de sangre</label><input name="tipo_sangre" value="${p?.tipo_sangre||''}"></div>
+          <div><label>Operaciones</label>
+            <select name="operaciones">
+              <option value="0" ${!p?.operaciones?'selected':''}>No</option>
+              <option value="1" ${p?.operaciones?'selected':''}>Sí</option>
+            </select>
+          </div>
+          <div style="grid-column:1/-1"><label>Dirección</label><input name="direccion" value="${p?.direccion||''}"></div>
           <div><label>Próxima cita</label><input name="proxima_cita" type="date" value="${p?.proxima_cita||''}"></div>
+          <div><label>Foto</label><input type="file" accept="image/*" onchange="previewPhoto(event)"><img id="photo-preview" class="photo-preview ${currentPhotoBase64?'':'hidden'}" src="${currentPhotoBase64||''}"></div>
         </div>
       </div>
-      <button type="submit">Guardar</button>
+
+      <div class="form-section">
+        <h3>Datos clínicos (marca los que apliquen)</h3>
+        <div class="checkbox-group">
+          ${clinicos.map(([k,l]) => `<label class="checkbox-item"><input type="checkbox" name="${k}" ${p&&p[k]?'checked':''}> ${l}</label>`).join('')}
+        </div>
+      </div>
+
+      <div class="form-section">
+        <h3>Medidas (Inicio / Final)</h3>
+        <table class="medidas-table"><thead><tr><th>Zona</th><th>Inicio</th><th>Final</th></tr></thead><tbody>${medidasRows}</tbody></table>
+      </div>
+
+      <div class="form-section">
+        <label>Diagnóstico</label><textarea name="diagnostico">${p?.diagnostico||''}</textarea>
+        <label class="checkbox-item" style="margin-top:1rem;">
+          <input type="checkbox" name="consentimiento" ${p?.consentimiento?'checked':''}> Consentimiento firmado
+        </label>
+      </div>
+
+      <button type="submit" style="margin-top:1rem;">Guardar</button>
     </form>
   `;
+}
+
+function previewPhoto(e) {
+  const file = e.target.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = ev => {
+    currentPhotoBase64 = ev.target.result;
+    const img = document.getElementById('photo-preview');
+    img.src = currentPhotoBase64;
+    img.classList.remove('hidden');
+  };
+  reader.readAsDataURL(file);
 }
 
 function cancelForm() { formSection.classList.add('hidden'); listSection.classList.remove('hidden'); }
 
 async function savePatient(e, id) {
   e.preventDefault();
-  const data = Object.fromEntries(new FormData(e.target));
+  const form = e.target;
+  const fd = new FormData(form);
+  const data = {};
+
+  for (const [key, value] of fd.entries()) {
+    if (key.startsWith('med_')) continue;
+    data[key] = form.elements[key]?.type === 'checkbox' ? form.elements[key].checked : value;
+  }
+
+  const medidas = {};
+  ['busto','cadera','cintura','brazo_d','brazo_i','abdomen','muslo_de','muslo_iz','pantorrilla_de','pantorrilla_iz'].forEach(key => {
+    medidas[key] = { inicio: fd.get(`med_${key}_inicio`)||'', final: fd.get(`med_${key}_final`)||'' };
+  });
+  data.medidas = medidas;
   data.foto = currentPhotoBase64 || null;
+
+  ['cardiacas','hematologicas','tabaco','renales','neurologicas','alcohol','circulacion','presion','drogas','pulmonares','piel','biopolimeros','digestivas','convulsiones','hepatitis','endocrinas','marcapaso','operaciones','consentimiento'].forEach(k => {
+    if (data[k] === undefined) data[k] = false;
+  });
+
   const method = id ? 'PUT' : 'POST';
   const url = id ? `/api/patients/${id}` : '/api/patients';
   const res = await fetch(url, { method, headers:{'Content-Type':'application/json'}, body: JSON.stringify(data) });
   if (res.ok) {
     formSection.classList.add('hidden');
     listSection.classList.remove('hidden');
+    currentPhotoBase64 = null;
     loadPatients();
-    alert('Guardado');
+    alert('Guardado correctamente');
+  } else {
+    alert('Error al guardar');
   }
 }
 
