@@ -177,7 +177,10 @@ async function loadPatients(q = '') {
             </div>
           </div>
         </div>
-        <div class="badge">${p.sesiones_realizadas||0} ses.</div>
+        <div style="display:flex;gap:0.5rem;align-items:center;">
+          <button class="small" onclick="event.stopPropagation(); editPatient(${p.id})">Editar</button>
+          <div class="badge">${p.sesiones_realizadas||0} ses.</div>
+        </div>
       </div>
     `).join('');
 }
@@ -186,7 +189,11 @@ async function showDetail(id) {
   currentPatientId = id;
   const p = await (await fetch(`/api/patients/${id}`)).json();
 
+<<<<<<< HEAD
   const zonas = ['Busto','Cadera','Cintura','Brazo D','Brazo I','Abdomen','Muslo De','Muslo Iz','Pantorrilla De','Pantorrilla Iz'];
+=======
+  const zonas = ['Cintura','Abdomen','Cadera','Brazo D','Brazo I','Muslo De','Muslo Iz','Pantorrilla De','Pantorrilla Iz','Peso'];
+>>>>>>> 3fb9ae7 (Agregar peso inicial y final en medidas)
   const medidasHtml = zonas.map(z => {
     const key = z.toLowerCase().replace(/ /g,'_');
     const m = p.medidas[key] || {};
@@ -687,7 +694,11 @@ async function editPatient(id) {
 }
 
 function renderForm(p = null) {
+<<<<<<< HEAD
   const zonas = ['Busto','Cadera','Cintura','Brazo D','Brazo I','Abdomen','Muslo De','Muslo Iz','Pantorrilla De','Pantorrilla Iz'];
+=======
+  const zonas = ['Cintura','Abdomen','Cadera','Brazo D','Brazo I','Muslo De','Muslo Iz','Pantorrilla De','Pantorrilla Iz','Peso'];
+>>>>>>> 3fb9ae7 (Agregar peso inicial y final en medidas)
   const medidasRows = zonas.map(z => {
     const key = z.toLowerCase().replace(/ /g,'_');
     const m = p?.medidas?.[key] || {};
@@ -787,7 +798,7 @@ async function savePatient(e, id) {
   }
 
   const medidas = {};
-  ['busto','cadera','cintura','brazo_d','brazo_i','abdomen','muslo_de','muslo_iz','pantorrilla_de','pantorrilla_iz'].forEach(key => {
+  ['cintura','abdomen','cadera','brazo_d','brazo_i','muslo_de','muslo_iz','pantorrilla_de','pantorrilla_iz','peso'].forEach(key => {
     medidas[key] = { inicio: fd.get(`med_${key}_inicio`)||'', final: fd.get(`med_${key}_final`)||'' };
   });
   data.medidas = medidas;
@@ -807,7 +818,8 @@ async function savePatient(e, id) {
     loadPatients();
     alert('Guardado correctamente');
   } else {
-    alert('Error al guardar');
+    const err = await res.json().catch(() => ({}));
+    alert('Error al guardar: ' + (err.error || 'Revisa los datos'));
   }
 }
 
