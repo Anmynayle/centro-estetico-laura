@@ -134,6 +134,10 @@ async function showDailyFormForTherapist(therapistId, therapistName) {
         <div><label>Monto a cancelar</label>
           <input name="monto" id="monto-input" type="number" step="0.01" readonly>
         </div>
+        <div style="grid-column:1/-1;display:flex;align-items:center;gap:0.5rem;margin-top:0.5rem;">
+          <input type="checkbox" name="es_extra" id="es-extra" onchange="toggleExtraMonto()">
+          <label for="es-extra" style="margin:0;">Sesión extra (suma solo el monto de esta sesión)</label>
+        </div>
       </div>
       <button type="submit" style="margin-top:1rem;">Registrar atención</button>
     </form>
@@ -1039,7 +1043,19 @@ async function showDailyForm() {
   formSection.classList.remove('hidden');
 }
 
-function updateMonto() {
+function toggleExtraMonto() {
+  const isExtra = document.getElementById('es-extra')?.checked;
+  const montoInput = document.getElementById('monto-input');
+  if (montoInput) {
+    montoInput.readOnly = !isExtra;
+    if (isExtra) {
+      montoInput.value = '';
+      montoInput.placeholder = 'Escribe el monto de la sesión extra';
+    } else {
+      updateMonto();
+    }
+  }
+}
   const sel = document.getElementById('treatment-select');
   if (!sel) return;
   const opt = sel.options[sel.selectedIndex];

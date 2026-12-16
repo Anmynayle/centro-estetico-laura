@@ -505,6 +505,66 @@ app.delete('/api/therapists/:id', requireAuth, (req, res) => {
 
 // ========== ATENCIONES DIARIAS ==========
 app.post('/api/attentions', requireAuth, (req, res) => {
+  const { fecha, therapist_id, patient_id, treatment_id, monto, paciente_nombre, es_extra } = req.body;
+  const isExtra = es_extra === true || es_extra === 'true' || es_extra === 1;
+
+  db.run(`INSERT INTO daily_attentions (fecha, therapist_id, patient_id, treatment_id, monto, paciente_nombre) VALUES (?,?,?,?,?,?)`,
+    [fecha, therapist_id, patient_id || null, treatment_id, monto || 0, paciente_nombre || null],
+    function (err) {
+      if (err) return res.status(500).json({ error: err.message });
+
+      const attentionId = this.lastID;
+
+      if (patient_id && treatment_id) {
+        db.get(`SELECT nombre, precio, sesiones, ganancia_por_sesion FROM treatments WHERE id = ?`, [treatment_id], (errT, treatment) => {
+          if (!treatment) return res.json({ id: attentionId });
+
+          db.get(`SELECT id FROM patient_treatments WHERE patient_id = ? AND treatment_id = ? LIMIT 1`,
+            [patient_id, treatment_id],
+            (err2, pt) => {
+              const assignAndAddSession = (patientTreatmentId) => {
+                const countSql = patientTreatmentId
+                  ? `SELECT COUNT(*) as total FROM sessions WHERE patient_id = ? AND patient_treatment_id = ?`
+                  : `SELECT COUNT(*) as total FROM sessions WHERE patient_id = ?`;
+                const countParams = patientTreatmentId ? [patient_id, patientTreatmentId] : [patient_id];
+
+                db.get(countSql, countParams, (err3, row) => {
+                  const numeroSesion = (row?.total || 0) + 1;
+                  const notas = isExtra ? 'Sesión extra registrada por masajista' : 'Registrada por masajista';
+
+                  db.run(`INSERT INTO sessions (patient_id, patient_treatment_id, numero, fecha, notas, es_extra, monto_extra) VALUES (?,?,?,?,?,?,?)`,
+                    [patient_id, patientTreatmentId, numeroSesion, fecha, notas, isExtra ? 1 : 0, isExtra ? (monto || 0) : 0],
+                    () => {
+                      res.json({ id: attentionId, session_added: true, es_extra: isExtra });
+                    }
+                  );
+                });
+              };
+
+              if (pt) {
+                assignAndAddSession(pt.id);
+              } else if (!isExtra) {
+                // Solo asignar el tratamiento completo si NO es sesión extra
+                db.run(`INSERT INTO patient_treatments (patient_id, treatment_id, nombre, precio, sesiones, ganancia_por_sesion) VALUES (?,?,?,?,?,?)`,
+                  [patient_id, treatment_id, treatment.nombre, treatment.precio || 0, treatment.sesiones || 1, treatment.ganancia_por_sesion || 0],
+                  function (errIns) {
+                    if (errIns) return res.json({ id: attentionId });
+                    assignAndAddSession(this.lastID);
+                  }
+                );
+              } else {
+                // Es extra y no tiene el tratamiento → solo registrar la sesión extra
+                assignAndAddSession(null);
+              }
+            }
+          );
+        });
+      } else {
+        res.json({ id: attentionId });
+      }
+    }
+  );
+});
   const { fecha, therapist_id, patient_id, treatment_id, monto, paciente_nombre } = req.body;
 
   db.run(`INSERT INTO daily_attentions (fecha, therapist_id, patient_id, treatment_id, monto, paciente_nombre) VALUES (?,?,?,?,?,?)`,
