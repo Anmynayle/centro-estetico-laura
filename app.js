@@ -725,57 +725,6 @@ async function loadWeeklyReport() {
     document.getElementById('weekly-result').innerHTML = '<p>Error al cargar el reporte</p>';
   }
 }
-  const today = new Date();
-  const start = new Date(today.setDate(today.getDate() - today.getDay() + 1)).toISOString().slice(0,10);
-  const end = new Date(today.setDate(today.getDate() + 6)).toISOString().slice(0,10);
-
-  formSection.innerHTML = `
-    <div class="toolbar"><h2>Resumen semanal</h2><button onclick="hideModule()">← Volver</button></div>
-    <div style="display:flex;gap:1rem;margin-bottom:1rem;flex-wrap:wrap;">
-      <div><label>Desde</label><input type="date" id="week-start" value="${start}"></div>
-      <div><label>Hasta</label><input type="date" id="week-end" value="${end}"></div>
-      <div style="align-self:end;"><button onclick="loadWeeklyReport()">Consultar</button></div>
-    </div>
-    <div id="weekly-result"></div>
-  `;
-  listSection.classList.add('hidden');
-  detailSection.classList.add('hidden');
-  formSection.classList.remove('hidden');
-  loadWeeklyReport();
-}
-
-async function loadWeeklyReport() {
-  const start = document.getElementById('week-start').value;
-  const end = document.getElementById('week-end').value;
-  const res = await fetch(`/api/reports/weekly?start=${start}&end=${end}`);
-  const data = await res.json();
-
-  document.getElementById('weekly-result').innerHTML = `
-    <table class="medidas-table">
-      <thead>
-        <tr>
-          <th>Fecha</th>
-          <th>Tratamiento</th>
-          <th>Masajista</th>
-          <th>Sesiones</th>
-          <th>Ganancia</th>
-        </tr>
-      </thead>
-      <tbody>
-        ${data.map(r => `
-          <tr>
-            <td>${r.fecha || ''}</td>
-            <td>${r.tratamiento || ''}</td>
-            <td>${r.masajista || ''}</td>
-            <td>${r.cantidad_sesiones || 0}</td>
-            <td>$${(r.ganancia_total||0).toFixed(0)}</td>
-          </tr>
-        `).join('')}
-      </tbody>
-    </table>
-    <p style="margin-top:1rem;"><strong>Total ganancia: $${data.reduce((s,r)=>s+(r.ganancia_total||0),0).toFixed(0)}</strong></p>
-  `;
-}
 
 function hideModule() {
   formSection.classList.add('hidden');
