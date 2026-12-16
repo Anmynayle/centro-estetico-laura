@@ -1056,6 +1056,8 @@ function toggleExtraMonto() {
     }
   }
 }
+
+function updateMonto() {
   const sel = document.getElementById('treatment-select');
   if (!sel) return;
   const opt = sel.options[sel.selectedIndex];
