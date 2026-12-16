@@ -236,9 +236,9 @@ async function showDetail(id) {
       ${p.sessions.length===0?'<p>Sin sesiones.</p>':p.sessions.map(s=>`
         <div class="session-row">
           <span>
-            ${s.es_extra?'<strong>EXTRA</strong> ':''}Sesión ${s.numero||''} — ${s.fecha} 
-            ${s.tratamiento_nombre ? `<br><small>Masaje: ${s.tratamiento_nombre}</small>` : ''}
-            ${s.monto_extra?`($${s.monto_extra})`:''}
+            ${s.es_extra?'<strong>EXTRA</strong> ':''}<strong>Sesión ${s.numero||''}</strong> — ${s.fecha||''}
+            ${s.tratamiento_nombre ? ` · <em>${s.tratamiento_nombre}</em>` : ''}
+            ${s.monto_extra ? ` ($${s.monto_extra})` : ''}
           </span>
           <button class="small danger" onclick="deleteSession(${s.id})">Quitar</button>
         </div>
@@ -715,24 +715,6 @@ async function loadWeeklyReport() {
     </table>
     <p style="margin-top:1rem;"><strong>Total ganancia: $${data.reduce((s,r)=>s+(r.ganancia_total||0),0).toFixed(0)}</strong></p>
   `;
-}
-  const start = prompt('Desde:', new Date(Date.now()-7*86400000).toISOString().slice(0,10));
-  const end = prompt('Hasta:', new Date().toISOString().slice(0,10));
-  if (!start || !end) return;
-  fetch(`/api/reports/weekly?start=${start}&end=${end}`)
-    .then(r => r.json())
-    .then(data => {
-      formSection.innerHTML = `
-        <div class="toolbar"><h2>Resumen semanal</h2><button onclick="hideModule()">← Volver</button></div>
-        <table class="medidas-table">
-          <thead><tr><th>Tratamiento</th><th>Sesiones</th><th>Ganancia</th></tr></thead>
-          <tbody>${data.map(r => `<tr><td>${r.tratamiento}</td><td>${r.cantidad_sesiones}</td><td>$${r.ganancia_total||0}</td></tr>`).join('')}</tbody>
-        </table>
-      `;
-      listSection.classList.add('hidden');
-      detailSection.classList.add('hidden');
-      formSection.classList.remove('hidden');
-    });
 }
 
 function hideModule() {
