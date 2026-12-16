@@ -322,7 +322,11 @@ app.get('/api/patients/:id', requireAuth, (req, res) => {
     patient.medidas = patient.medidas ? JSON.parse(patient.medidas) : {};
 
     db.all(`SELECT * FROM patient_treatments WHERE patient_id = ?`, [req.params.id], (e1, treatments) => {
-      db.all(`SELECT * FROM sessions WHERE patient_id = ? ORDER BY fecha`, [req.params.id], (e2, sessions) => {
+      db.all(`SELECT s.*, pt.nombre as tratamiento_nombre 
+              FROM sessions s 
+              LEFT JOIN patient_treatments pt ON s.patient_treatment_id = pt.id 
+              WHERE s.patient_id = ? 
+              ORDER BY s.fecha`, [req.params.id], (e2, sessions) => {
         db.all(`SELECT * FROM patient_products WHERE patient_id = ?`, [req.params.id], (e3, products) => {
           db.all(`SELECT * FROM payments WHERE patient_id = ? ORDER BY fecha DESC`, [req.params.id], (e4, payments) => {
             patient.treatments = treatments || [];
@@ -604,17 +608,21 @@ app.get('/api/reports/therapists-weekly', requireAuth, (req, res) => {
 });
 
 app.get('/api/reports/weekly', requireAuth, (req, res) => {
-  const { start, end } = req.query; // YYYY-MM-DD
+  const { start, end } = req.query;
   const sql = `
     SELECT 
+      s.fecha,
       COALESCE(pt.nombre, 'Sin tratamiento') as tratamiento,
+      COALESCE(t.nombre, 'Sin masajista') as masajista,
       COUNT(s.id) as cantidad_sesiones,
       SUM(COALESCE(pt.ganancia_por_sesion, 0)) as ganancia_total
     FROM sessions s
     LEFT JOIN patient_treatments pt ON s.patient_treatment_id = pt.id
+    LEFT JOIN daily_attentions da ON da.patient_id = s.patient_id AND da.fecha = s.fecha AND da.treatment_id = pt.treatment_id
+    LEFT JOIN therapists t ON da.therapist_id = t.id
     WHERE s.fecha BETWEEN ? AND ? AND (s.es_extra = 0 OR s.es_extra IS NULL)
-    GROUP BY COALESCE(pt.nombre, 'Sin tratamiento')
-    ORDER BY ganancia_total DESC
+    GROUP BY s.fecha, COALESCE(pt.nombre, 'Sin tratamiento'), COALESCE(t.nombre, 'Sin masajista')
+    ORDER BY s.fecha DESC, ganancia_total DESC
   `;
   db.all(sql, [start || '2000-01-01', end || '2099-12-31'], (err, rows) => {
     if (err) return res.status(500).json({ error: err.message });
