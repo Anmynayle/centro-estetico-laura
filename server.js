@@ -542,9 +542,10 @@ app.post('/api/attentions', requireAuth, (req, res) => {
               };
 
               if (pt) {
+                // Ya lo tiene asignado → solo agregar la sesión
                 assignAndAddSession(pt.id);
               } else if (!isExtra) {
-                // Solo asignar el tratamiento completo si NO es sesión extra
+                // Sesión normal y no tiene el tratamiento → asignarlo completo
                 db.run(`INSERT INTO patient_treatments (patient_id, treatment_id, nombre, precio, sesiones, ganancia_por_sesion) VALUES (?,?,?,?,?,?)`,
                   [patient_id, treatment_id, treatment.nombre, treatment.precio || 0, treatment.sesiones || 1, treatment.ganancia_por_sesion || 0],
                   function (errIns) {
@@ -553,7 +554,8 @@ app.post('/api/attentions', requireAuth, (req, res) => {
                   }
                 );
               } else {
-                // Es extra y no tiene el tratamiento → solo registrar la sesión extra
+                // Es sesión EXTRA y no tiene el tratamiento → NO asignar el tratamiento completo
+                // Solo registrar la sesión extra con el monto
                 assignAndAddSession(null);
               }
             }
