@@ -235,7 +235,11 @@ async function showDetail(id) {
       <h3>Sesiones y Extras</h3>
       ${p.sessions.length===0?'<p>Sin sesiones.</p>':p.sessions.map(s=>`
         <div class="session-row">
-          <span>${s.es_extra?'<strong>EXTRA</strong> ':''}Sesión ${s.numero||''} — ${s.fecha} ${s.monto_extra?`($${s.monto_extra})`:''}</span>
+          <span>
+            ${s.es_extra ? '<strong>EXTRA</strong> ' : ''}<strong>Sesión ${s.numero || ''}</strong> — ${s.fecha || ''}
+            ${s.tratamiento_nombre ? ` · ${s.tratamiento_nombre}` : ''}
+            ${s.monto_extra ? ` ($${s.monto_extra})` : ''}
+          </span>
           <button class="small danger" onclick="deleteSession(${s.id})">Quitar</button>
         </div>
       `).join('')}
@@ -661,23 +665,56 @@ async function deleteProduct(id) {
 }
 
 function showWeeklyReport() {
-  const start = prompt('Desde:', new Date(Date.now()-7*86400000).toISOString().slice(0,10));
-  const end = prompt('Hasta:', new Date().toISOString().slice(0,10));
-  if (!start || !end) return;
-  fetch(`/api/reports/weekly?start=${start}&end=${end}`)
-    .then(r => r.json())
-    .then(data => {
-      formSection.innerHTML = `
-        <div class="toolbar"><h2>Resumen semanal</h2><button onclick="hideModule()">← Volver</button></div>
-        <table class="medidas-table">
-          <thead><tr><th>Tratamiento</th><th>Sesiones</th><th>Ganancia</th></tr></thead>
-          <tbody>${data.map(r => `<tr><td>${r.tratamiento}</td><td>${r.cantidad_sesiones}</td><td>$${r.ganancia_total||0}</td></tr>`).join('')}</tbody>
-        </table>
-      `;
-      listSection.classList.add('hidden');
-      detailSection.classList.add('hidden');
-      formSection.classList.remove('hidden');
-    });
+  const today = new Date();
+  const start = new Date(today.setDate(today.getDate() - today.getDay() + 1)).toISOString().slice(0,10);
+  const end = new Date(today.setDate(today.getDate() + 6)).toISOString().slice(0,10);
+
+  formSection.innerHTML = `
+    <div class="toolbar"><h2>Resumen semanal</h2><button onclick="hideModule()">← Volver</button></div>
+    <div style="display:flex;gap:1rem;margin-bottom:1rem;flex-wrap:wrap;">
+      <div><label>Desde</label><input type="date" id="week-start" value="${start}"></div>
+      <div><label>Hasta</label><input type="date" id="week-end" value="${end}"></div>
+      <div style="align-self:end;"><button onclick="loadWeeklyReport()">Consultar</button></div>
+    </div>
+    <div id="weekly-result"></div>
+  `;
+  listSection.classList.add('hidden');
+  detailSection.classList.add('hidden');
+  formSection.classList.remove('hidden');
+  loadWeeklyReport();
+}
+
+async function loadWeeklyReport() {
+  const start = document.getElementById('week-start').value;
+  const end = document.getElementById('week-end').value;
+  const res = await fetch(`/api/reports/weekly?start=${start}&end=${end}`);
+  const data = await res.json();
+
+  document.getElementById('weekly-result').innerHTML = `
+    <table class="medidas-table">
+      <thead>
+        <tr>
+          <th>Fecha</th>
+          <th>Tratamiento</th>
+          <th>Masajista</th>
+          <th>Sesiones</th>
+          <th>Ganancia</th>
+        </tr>
+      </thead>
+      <tbody>
+        ${data.map(r => `
+          <tr>
+            <td>${r.fecha || ''}</td>
+            <td>${r.tratamiento || ''}</td>
+            <td>${r.masajista || ''}</td>
+            <td>${r.cantidad_sesiones || 0}</td>
+            <td>$${(r.ganancia_total||0).toFixed(0)}</td>
+          </tr>
+        `).join('')}
+      </tbody>
+    </table>
+    <p style="margin-top:1rem;"><strong>Total ganancia: $${data.reduce((s,r)=>s+(r.ganancia_total||0),0).toFixed(0)}</strong></p>
+  `;
 }
 
 function hideModule() {
