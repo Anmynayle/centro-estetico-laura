@@ -580,10 +580,15 @@ app.get('/api/reports/my-attentions', requireAuth, (req, res) => {
   const sql = `
     SELECT da.fecha, 
            COALESCE(p.nombre || ' ' || COALESCE(p.apellido,''), da.paciente_nombre, 'Sin nombre') as paciente, 
-           tr.nombre as tratamiento, da.monto
+           tr.nombre as tratamiento, 
+           CASE 
+             WHEN s.es_extra = 1 THEN COALESCE(tr.pago_masajista, da.monto)
+             ELSE da.monto 
+           END as monto
     FROM daily_attentions da
     LEFT JOIN patients p ON da.patient_id = p.id
     LEFT JOIN treatments tr ON da.treatment_id = tr.id
+    LEFT JOIN sessions s ON s.patient_id = da.patient_id AND s.fecha = da.fecha AND s.es_extra = 1
     WHERE da.therapist_id = ? AND da.fecha BETWEEN ? AND ?
     ORDER BY da.fecha DESC
   `;
