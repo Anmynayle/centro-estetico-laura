@@ -613,16 +613,16 @@ app.get('/api/reports/weekly', requireAuth, (req, res) => {
     SELECT 
       s.fecha,
       COALESCE(pt.nombre, 'Sin tratamiento') as tratamiento,
-      COALESCE(t.nombre, 'Sin masajista') as masajista,
+      COALESCE(th.nombre, 'Sin masajista') as masajista,
       COUNT(s.id) as cantidad_sesiones,
       SUM(COALESCE(pt.ganancia_por_sesion, 0)) as ganancia_total
     FROM sessions s
     LEFT JOIN patient_treatments pt ON s.patient_treatment_id = pt.id
-    LEFT JOIN daily_attentions da ON da.patient_id = s.patient_id AND da.fecha = s.fecha AND da.treatment_id = pt.treatment_id
-    LEFT JOIN therapists t ON da.therapist_id = t.id
+    LEFT JOIN daily_attentions da ON da.patient_id = s.patient_id AND DATE(da.fecha) = DATE(s.fecha)
+    LEFT JOIN therapists th ON da.therapist_id = th.id
     WHERE s.fecha BETWEEN ? AND ? AND (s.es_extra = 0 OR s.es_extra IS NULL)
-    GROUP BY s.fecha, COALESCE(pt.nombre, 'Sin tratamiento'), COALESCE(t.nombre, 'Sin masajista')
-    ORDER BY s.fecha DESC, ganancia_total DESC
+    GROUP BY s.fecha, COALESCE(pt.nombre, 'Sin tratamiento'), COALESCE(th.nombre, 'Sin masajista')
+    ORDER BY s.fecha DESC
   `;
   db.all(sql, [start || '2000-01-01', end || '2099-12-31'], (err, rows) => {
     if (err) return res.status(500).json({ error: err.message });

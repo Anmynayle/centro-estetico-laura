@@ -237,7 +237,7 @@ async function showDetail(id) {
         <div class="session-row">
           <span>
             ${s.es_extra?'<strong>EXTRA</strong> ':''}<strong>Sesión ${s.numero||''}</strong> — ${s.fecha||''}
-            ${s.tratamiento_nombre ? ` · <em>${s.tratamiento_nombre}</em>` : ''}
+            ${s.tratamiento_nombre ? ` · ${s.tratamiento_nombre}` : ''}
             ${s.monto_extra ? ` ($${s.monto_extra})` : ''}
           </span>
           <button class="small danger" onclick="deleteSession(${s.id})">Quitar</button>
