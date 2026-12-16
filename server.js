@@ -529,12 +529,9 @@ app.post('/api/attentions', requireAuth, (req, res) => {
             [patient_id, treatment_id],
             (err2, pt) => {
               const assignAndAddSession = (patientTreatmentId) => {
-                const countSql = patientTreatmentId
-                  ? `SELECT COUNT(*) as total FROM sessions WHERE patient_id = ? AND patient_treatment_id = ?`
-                  : `SELECT COUNT(*) as total FROM sessions WHERE patient_id = ?`;
-                const countParams = patientTreatmentId ? [patient_id, patientTreatmentId] : [patient_id];
-
-                db.get(countSql, countParams, (err3, row) => {
+                // Contar todas las sesiones normales del paciente para seguir la secuencia
+                db.get(`SELECT COUNT(*) as total FROM sessions WHERE patient_id = ? AND (es_extra = 0 OR es_extra IS NULL)`, 
+                  [patient_id], (err3, row) => {
                   const numeroSesion = (row?.total || 0) + 1;
                   const notas = isExtra ? 'Sesión extra registrada por masajista' : 'Registrada por masajista';
 
