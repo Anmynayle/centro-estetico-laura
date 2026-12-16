@@ -322,12 +322,15 @@ app.get('/api/patients/:id', requireAuth, (req, res) => {
     patient.medidas = patient.medidas ? JSON.parse(patient.medidas) : {};
 
     db.all(`SELECT * FROM patient_treatments WHERE patient_id = ?`, [req.params.id], (e1, treatments) => {
-      db.all(`SELECT s.*, 
-                     COALESCE(pt.nombre, tr.nombre) as tratamiento_nombre 
+      db.all(`SELECT DISTINCT s.id, s.*, 
+                     COALESCE(pt.nombre, 
+                       (SELECT tr.nombre FROM daily_attentions da2 
+                        JOIN treatments tr ON da2.treatment_id = tr.id 
+                        WHERE da2.patient_id = s.patient_id AND da2.fecha = s.fecha 
+                        LIMIT 1)
+                     ) as tratamiento_nombre 
               FROM sessions s 
               LEFT JOIN patient_treatments pt ON s.patient_treatment_id = pt.id 
-              LEFT JOIN daily_attentions da ON da.patient_id = s.patient_id AND da.fecha = s.fecha
-              LEFT JOIN treatments tr ON da.treatment_id = tr.id
               WHERE s.patient_id = ? 
               ORDER BY s.fecha`, [req.params.id], (e2, sessions) => {
         db.all(`SELECT * FROM patient_products WHERE patient_id = ?`, [req.params.id], (e3, products) => {
