@@ -134,6 +134,10 @@ async function showDailyFormForTherapist(therapistId, therapistName) {
         <div><label>Monto a cancelar</label>
           <input name="monto" id="monto-input" type="number" step="0.01" readonly>
         </div>
+        <div style="grid-column:1/-1;display:flex;align-items:center;gap:0.5rem;margin-top:0.5rem;">
+          <input type="checkbox" name="es_extra" id="es-extra" onchange="toggleExtraMonto()">
+          <label for="es-extra" style="margin:0;">Sesión extra (suma solo el monto de esta sesión)</label>
+        </div>
       </div>
       <button type="submit" style="margin-top:1rem;">Registrar atención</button>
     </form>
@@ -679,7 +683,7 @@ function showWeeklyReport() {
     <div style="display:flex;gap:1rem;margin-bottom:1rem;flex-wrap:wrap;align-items:end;">
       <div><label>Desde</label><input type="date" id="week-start" value="${start}"></div>
       <div><label>Hasta</label><input type="date" id="week-end" value="${end}"></div>
-      <button type="button" onclick="window.loadWeeklyReport()">Consultar</button>
+      <button type="button" onclick="loadWeeklyReport()">Consultar</button>
     </div>
     <div id="weekly-result">Cargando...</div>
   `;
@@ -1039,7 +1043,19 @@ async function showDailyForm() {
   formSection.classList.remove('hidden');
 }
 
-function updateMonto() {
+function toggleExtraMonto() {
+  const isExtra = document.getElementById('es-extra')?.checked;
+  const montoInput = document.getElementById('monto-input');
+  if (montoInput) {
+    montoInput.readOnly = !isExtra;
+    if (isExtra) {
+      montoInput.value = '';
+      montoInput.placeholder = 'Escribe el monto de la sesión extra';
+    } else {
+      updateMonto();
+    }
+  }
+}
   const sel = document.getElementById('treatment-select');
   if (!sel) return;
   const opt = sel.options[sel.selectedIndex];
@@ -1153,45 +1169,5 @@ document.addEventListener('DOMContentLoaded', () => {
     toolbar.appendChild(div);
   }
 });
- window.loadWeeklyReport = async function() {
-  const start = document.getElementById('week-start')?.value || '2000-01-01';
-  const end = document.getElementById('week-end')?.value || '2099-12-31';
-  const resultDiv = document.getElementById('weekly-result');
-  if (!resultDiv) return;
-
-  resultDiv.innerHTML = 'Cargando...';
-  try {
-    const res = await fetch(`/api/reports/weekly?start=${start}&end=${end}`);
-    const data = await res.json();
-
-    resultDiv.innerHTML = `
-      <table class="medidas-table">
-        <thead>
-          <tr>
-            <th>Fecha</th>
-            <th>Tratamiento</th>
-            <th>Masajista</th>
-            <th>Sesiones</th>
-            <th>Ganancia</th>
-          </tr>
-        </thead>
-        <tbody>
-          ${data.length === 0 ? '<tr><td colspan="5">Sin datos en este rango</td></tr>' : data.map(r => `
-            <tr>
-              <td>${r.fecha || ''}</td>
-              <td>${r.tratamiento || ''}</td>
-              <td>${r.masajista || ''}</td>
-              <td>${r.cantidad_sesiones || 0}</td>
-              <td>$${(r.ganancia_total || 0).toFixed(0)}</td>
-            </tr>
-          `).join('')}
-        </tbody>
-      </table>
-      <p style="margin-top:1rem;"><strong>Total ganancia: $${data.reduce((s,r)=>s+(r.ganancia_total||0),0).toFixed(0)}</strong></p>
-    `;
-  } catch (e) {
-    resultDiv.innerHTML = '<p>Error al cargar el reporte</p>';
-  }
-};
 
 checkAuth();
