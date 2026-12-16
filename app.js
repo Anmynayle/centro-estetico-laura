@@ -679,7 +679,7 @@ function showWeeklyReport() {
     <div style="display:flex;gap:1rem;margin-bottom:1rem;flex-wrap:wrap;align-items:end;">
       <div><label>Desde</label><input type="date" id="week-start" value="${start}"></div>
       <div><label>Hasta</label><input type="date" id="week-end" value="${end}"></div>
-      <button onclick="loadWeeklyReport()">Consultar</button>
+      <button type="button" onclick="loadWeeklyReport()">Consultar</button>
     </div>
     <div id="weekly-result">Cargando...</div>
   `;
