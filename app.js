@@ -240,9 +240,9 @@ async function showDetail(id) {
       ${p.sessions.length===0?'<p>Sin sesiones.</p>':p.sessions.map(s=>`
         <div class="session-row">
           <span>
-            ${s.es_extra ? '<strong>EXTRA</strong> ' : ''}<strong>Sesión ${s.numero || ''}</strong> — ${s.fecha || ''}
+            ${s.es_extra ? '<strong style="color:#e67e22;">EXTRA</strong> ' : ''}<strong>Sesión ${s.numero || ''}</strong> — ${s.fecha || ''}
             ${s.tratamiento_nombre ? ` · ${s.tratamiento_nombre}` : ''}
-            ${s.monto_extra ? ` ($${s.monto_extra})` : ''}
+            ${s.monto_extra ? ` <strong>($${s.monto_extra})</strong>` : ''}
           </span>
           <button class="small danger" onclick="deleteSession(${s.id})">Quitar</button>
         </div>

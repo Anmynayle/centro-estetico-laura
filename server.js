@@ -506,7 +506,7 @@ app.delete('/api/therapists/:id', requireAuth, (req, res) => {
 // ========== ATENCIONES DIARIAS ==========
 app.post('/api/attentions', requireAuth, (req, res) => {
   const { fecha, therapist_id, patient_id, treatment_id, monto, paciente_nombre, es_extra } = req.body;
-  const isExtra = es_extra === true || es_extra === 'true' || es_extra === 1;
+  const isExtra = es_extra === true || es_extra === 'true' || es_extra === 'on' || es_extra === 1 || es_extra === '1';
 
   db.run(`INSERT INTO daily_attentions (fecha, therapist_id, patient_id, treatment_id, monto, paciente_nombre) VALUES (?,?,?,?,?,?)`,
     [fecha, therapist_id, patient_id || null, treatment_id, monto || 0, paciente_nombre || null],
