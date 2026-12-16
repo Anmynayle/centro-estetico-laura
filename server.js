@@ -565,68 +565,6 @@ app.post('/api/attentions', requireAuth, (req, res) => {
     }
   );
 });
-  const { fecha, therapist_id, patient_id, treatment_id, monto, paciente_nombre } = req.body;
-
-  db.run(`INSERT INTO daily_attentions (fecha, therapist_id, patient_id, treatment_id, monto, paciente_nombre) VALUES (?,?,?,?,?,?)`,
-    [fecha, therapist_id, patient_id || null, treatment_id, monto || 0, paciente_nombre || null],
-    function (err) {
-      if (err) return res.status(500).json({ error: err.message });
-
-      const attentionId = this.lastID;
-
-      // Si hay paciente y tratamiento, también registrar la sesión en la ficha del paciente
-      if (patient_id && treatment_id) {
-        // Primero obtener datos del tratamiento
-        db.get(`SELECT nombre, precio, sesiones, ganancia_por_sesion FROM treatments WHERE id = ?`, [treatment_id], (errT, treatment) => {
-          if (!treatment) {
-            return res.json({ id: attentionId });
-          }
-
-          // Buscar si el paciente ya tiene este tratamiento asignado
-          db.get(`SELECT id FROM patient_treatments WHERE patient_id = ? AND treatment_id = ? LIMIT 1`,
-            [patient_id, treatment_id],
-            (err2, pt) => {
-              const assignAndAddSession = (patientTreatmentId) => {
-                // Contar sesiones existentes
-                const countSql = patientTreatmentId
-                  ? `SELECT COUNT(*) as total FROM sessions WHERE patient_id = ? AND patient_treatment_id = ?`
-                  : `SELECT COUNT(*) as total FROM sessions WHERE patient_id = ?`;
-                const countParams = patientTreatmentId ? [patient_id, patientTreatmentId] : [patient_id];
-
-                db.get(countSql, countParams, (err3, row) => {
-                  const numeroSesion = (row?.total || 0) + 1;
-
-                  db.run(`INSERT INTO sessions (patient_id, patient_treatment_id, numero, fecha, notas, es_extra, monto_extra) VALUES (?,?,?,?,?,?,?)`,
-                    [patient_id, patientTreatmentId, numeroSesion, fecha, 'Registrada por masajista', 0, 0],
-                    () => {
-                      res.json({ id: attentionId, session_added: true, treatment_assigned: !pt });
-                    }
-                  );
-                });
-              };
-
-              if (pt) {
-                // Ya lo tiene asignado
-                assignAndAddSession(pt.id);
-              } else {
-                // No lo tiene → asignarlo automáticamente
-                db.run(`INSERT INTO patient_treatments (patient_id, treatment_id, nombre, precio, sesiones, ganancia_por_sesion) VALUES (?,?,?,?,?,?)`,
-                  [patient_id, treatment_id, treatment.nombre, treatment.precio || 0, treatment.sesiones || 1, treatment.ganancia_por_sesion || 0],
-                  function (errIns) {
-                    if (errIns) return res.json({ id: attentionId, error: 'No se pudo asignar tratamiento' });
-                    assignAndAddSession(this.lastID);
-                  }
-                );
-              }
-            }
-          );
-        });
-      } else {
-        res.json({ id: attentionId });
-      }
-    }
-  );
-});
 
 app.get('/api/reports/my-attentions', requireAuth, (req, res) => {
   if (!req.session.therapistId) return res.status(403).json({ error: 'Solo masajistas' });
